@@ -589,7 +589,6 @@ export function initSummary(deps) {
       case 'timeout': return { title: 'Duurde te lang', text: `Er kwam geen antwoord binnen ${e instanceof AiError && e.minutes ? e.minutes : 2} minuten. Probeer het opnieuw.`, retry: true };
       // fix-10
       case 'image': return { title: 'Afbeelding voorbereiden mislukt', text: 'Een afbeelding van een pagina kon niet worden gemaakt. Probeer het opnieuw, of zet "Afbeeldingen meesturen" uit.', retry: true };
-      case 'app-old': return { title: 'Werk de app bij', text: 'Deze versie van de PdfReader-app kan zo\'n groot verzoek (met afbeeldingen) niet versturen. Werk de app bij, of zet "Afbeeldingen meesturen" uit.' };
       case 'bad-response': return { title: 'Onverwacht antwoord', text: `Onverwacht antwoord van ${naam}. Probeer het opnieuw.`, retry: true };
       default: return { title: 'Er ging iets mis', text: `Er ging iets mis bij ${naam}${status}. Probeer het later opnieuw.`, retry: true };
     }

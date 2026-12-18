@@ -8,6 +8,7 @@
 //   CSP connect-src staat alleen 'self' + deze twee hosts toe. De service worker handelt externe verzoeken niet af
 //   (worden dus nooit gecachet).
 // - Android-app (vanaf fix-7): via de native HTTPS-route van de brug (geen CORS nodig; zie MainActivity.kt).
+//   fix-10: eerst fetch() zoals in de browser; de native route alleen nog als terugval (≤ 2 M tekens).
 //   Reden: of api.mistral.ai browserverzoeken (CORS) toestaat is niet gedocumenteerd; api.anthropic.com doet dat
 //   wel met de header anthropic-dangerous-direct-browser-access.
 // - Sleutel en documenttekst worden nooit gelogd en komen nooit in foutmeldingen.
@@ -91,7 +92,7 @@ export class AiError extends Error {
   constructor(code, { status = 0, retryAfter = '' } = {}) {
     super(`ai-${code}`);
     this.name = 'AiError';
-    this.code = code; // no-key|unauthorized|forbidden|rate-limit|too-large|unavailable|offline|cors|blocked|cancelled|timeout|bad-response|payment|too-big-doc|app-old|error
+    this.code = code; // no-key|unauthorized|forbidden|rate-limit|too-large|unavailable|offline|cors|blocked|cancelled|timeout|bad-response|payment|too-big-doc|error
     this.status = status;
     this.retryAfter = retryAfter;
     this.minutes = 2; // fix-10: time-out in minuten (voor de melding)
@@ -329,19 +330,23 @@ if (typeof document !== 'undefined') {
   });
 }
 
+// fix-10: in de Android-app gaan AI-verzoeken nu óók via fetch() (api.mistral.ai staat CORS toe, vastgesteld door
+//         Dave). De native route van de APK is alleen nog terugval bij een netwerk-/CORS-fout én alleen als het
+//         verzoek binnen de native limiet past (AI_MAX_REQUEST = 2 M tekens in MainActivity.kt); groter → gewone fout.
+export const ANDROID_MAX_REQUEST = 2 * 1024 * 1024;
+
+async function androidPost(req, signal, timeoutMs) {
+  try {
+    return await androidHttpPost({ url: req.url, headers: req.headers, body: req.body, timeoutMs, signal });
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new AiError(signal && signal.reason === 'timeout' ? 'timeout' : 'cancelled');
+    const c = e && e.code;
+    throw new AiError(c === 'offline' ? 'offline' : c === 'timeout' ? 'timeout' : c === 'too-big' ? 'bad-response' : 'error');
+  }
+}
+
 /** Eén HTTP-POST; geeft {status, body, retryAfter} terug of gooit AiError. */
 async function post(req, provider, signal, timeoutMs = TIMEOUT_MS) {
-  if (canAndroidHttp()) {
-    try {
-      return await androidHttpPost({ url: req.url, headers: req.headers, body: req.body, timeoutMs, signal });
-    } catch (e) {
-      if (e && e.name === 'AbortError') throw new AiError(signal && signal.reason === 'timeout' ? 'timeout' : 'cancelled');
-      const c = e && e.code;
-      // fix-10: 'app-old' = oudere Android-app kan zo'n groot verzoek niet doorgeven; 'refused' = te groot
-      throw new AiError(c === 'offline' ? 'offline' : c === 'timeout' ? 'timeout' : c === 'too-big' ? 'bad-response'
-        : c === 'app-old' ? 'app-old' : c === 'refused' && req.body.length > 1_000_000 ? 'too-large' : 'error');
-    }
-  }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new AiError('offline');
   let res;
   const started = Date.now();
@@ -362,7 +367,9 @@ async function post(req, provider, signal, timeoutMs = TIMEOUT_MS) {
     await new Promise((r) => setTimeout(r, 0)); // securitypolicyviolation komt soms net na de fout
     if (lastCspBlock >= started - 50) throw new AiError('blocked');
     if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new AiError('offline');
-    // Netwerkfout terwijl we online zijn: bij Mistral vrijwel zeker CORS (browser), anders verbinding.
+    // fix-10: terugval op de native route van de Android-app, alleen als het verzoek daar past
+    if (canAndroidHttp() && req.body.length <= ANDROID_MAX_REQUEST) return androidPost(req, signal, timeoutMs);
+    // Netwerkfout terwijl we online zijn: bij Mistral mogelijk CORS (browser), anders verbinding.
     throw new AiError(provider === 'mistral' ? 'cors' : 'offline');
   }
   let body = '';
