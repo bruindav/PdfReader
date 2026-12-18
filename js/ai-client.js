@@ -1,4 +1,5 @@
 // fix-7
+// fix-9: rekeningnummers, klantnummers en adressen apart herkennen en verbergen
 // Module "ai-client": ALLE netwerkverkeer van de AI-samenvatting loopt via deze module.
 // Aanbieders: Mistral (standaard, OpenAI-compatibele chat completions) en Claude (Anthropic Messages API).
 // - Browser: fetch met credentials:'omit', referrerPolicy:'no-referrer', cache:'no-store', AbortController.
@@ -67,27 +68,72 @@ export class AiError extends Error {
 
 // ---------------------------------------------------------------- tekst voorbereiden
 
-/** IBAN's en lange nummers (≥ 9 cijfers) maskeren vóór verzenden. */
-export function maskSensitive(text) {
-  return text
-    .replace(/\b([A-Z]{2}\d{2})((?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?)\b/g, (m, a, b) => {
-      const tail = b.replace(/\s/g, '').slice(-4);
-      return `${a.slice(0, 2)}** **** ${tail}`;
-    })
-    .replace(/\b\d[\d .-]{7,}\d\b/g, (m) => {
+// fix-9: gevoelige gegevens per soort herkennen en (op keuze) verbergen vóór verzenden.
+const RE_IBAN_TXT = /\b([A-Z]{2}\d{2})((?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?)\b/g;
+const RE_KLANT_TXT = /\b(klantnummer|klantnr\.?|klant nr\.?|relatienummer|relatienr\.?|debiteurnummer|debiteurnr\.?|polisnummer|polisnr\.?|contractnummer|contractnr\.?|lidnummer|lidmaatschapsnummer|pasnummer|dossiernummer|referentienummer|betalingskenmerk|uw kenmerk|ons kenmerk|kenmerk|aansluitnummer|EAN-code|zorgverzekeraarsnummer|BSN|burgerservicenummer)(\s*[:.]?\s*)([A-Z0-9][A-Z0-9\-/. ]{2,30}[A-Z0-9])/gi;
+const RE_LANG_NR = /\b\d[\d .-]{7,}\d\b/g;
+const STRAAT = "(?:straat|laan|weg|plein|gracht|kade|singel|dijk|dreef|hof|pad|steeg|park|baan|plantsoen|markt|veld|straatweg|boulevard|erf|wal|haven|ring|zoom|wetering|kanaal|polder)";
+const RE_STRAAT = new RegExp("\\b[A-Z][\\p{L}'-]*(?:[ -][\\p{L}'-]+){0,3}" + STRAAT + "\\s+\\d{1,5}(?:\\s?[a-zA-Z]{1,2}\\b|[-/]\\d{1,4})?", "gu");
+const RE_POSTBUS = /\bPostbus\s+\d{1,6}\b/gi;
+const RE_POSTCODE = /\b[1-9]\d{3}\s?(?!SA|SD|SS)[A-Z]{2}\b(?:\s+[A-Z][\p{L}'-]+(?:[ -][A-Z]?[\p{L}'-]+){0,2})?/gu;
+
+export const SENSITIVE_KINDS = [
+  { key: 'iban', label: 'Rekeningnummers (IBAN)' },
+  { key: 'klant', label: 'Klantnummers, kenmerken en andere lange nummers' },
+  { key: 'adres', label: 'Adressen (straat, huisnummer, postcode, plaats)' },
+];
+
+function countRe(re, text, filter) {
+  re.lastIndex = 0; let n = 0; let m;
+  while ((m = re.exec(text))) { if (!filter || filter(m)) n++; }
+  re.lastIndex = 0;
+  return n;
+}
+const longEnough = (m) => m[0].replace(/\D/g, '').length >= 9;
+
+/** Telt per soort hoeveel gevoelige gegevens er in de tekst staan. */
+export function detectSensitive(text) {
+  return {
+    iban: countRe(RE_IBAN_TXT, text),
+    klant: countRe(RE_KLANT_TXT, text) + countRe(RE_LANG_NR, text.replace(RE_IBAN_TXT, '').replace(RE_KLANT_TXT, ''), longEnough),
+    adres: countRe(RE_STRAAT, text) + countRe(RE_POSTCODE, text) + countRe(RE_POSTBUS, text),
+  };
+}
+
+function normOpts(mask) {
+  if (mask === true || mask == null) return { iban: true, klant: true, adres: true };
+  if (mask === false) return { iban: false, klant: false, adres: false };
+  return { iban: !!mask.iban, klant: !!mask.klant, adres: !!mask.adres };
+}
+
+/** Verbergt de gekozen soorten (standaard alle). */
+export function maskSensitive(text, mask = true) {
+  const o = normOpts(mask);
+  let t = text;
+  if (o.iban) {
+    t = t.replace(RE_IBAN_TXT, (m, a, b) => `${a.slice(0, 2)}** **** ${b.replace(/\s/g, '').slice(-4)}`);
+  }
+  if (o.klant) {
+    t = t.replace(RE_KLANT_TXT, (m, lab, sep, val) => `${lab}${sep}[nummer verborgen]`);
+    t = t.replace(RE_LANG_NR, (m) => {
       const digits = m.replace(/\D/g, '');
       if (digits.length < 9) return m;
       return `${'*'.repeat(Math.max(0, digits.length - 4))}${digits.slice(-4)}`;
     });
+  }
+  if (o.adres) {
+    t = t.replace(RE_STRAAT, '[adres verborgen]').replace(RE_POSTBUS, '[adres verborgen]').replace(RE_POSTCODE, '[postcode verborgen]');
+  }
+  return t;
 }
 
-/** [{page, lines}] → "[Pagina N]\n…" blokken. */
+/** [{page, lines}] → "[Pagina N]\n…" blokken. mask: true/false of {iban, klant, adres}. */
 export function pagesToBlocks(pages, { mask = true } = {}) {
   return pages
     .map((p) => {
       const body = p.lines.map((l) => l.t).join('\n').trim();
       if (!body) return null;
-      return { page: p.page, text: `[Pagina ${p.page}]\n${mask ? maskSensitive(body) : body}` };
+      return { page: p.page, text: `[Pagina ${p.page}]\n${maskSensitive(body, mask)}` };
     })
     .filter(Boolean);
 }

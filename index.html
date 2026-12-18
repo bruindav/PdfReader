@@ -4,6 +4,7 @@
 <!-- fix-5: robuuste onderbalk, ⋮-menu (Help, Privacy, Disclaimer, Over) en info-pagina's in een venster -->
 <!-- fix-6: "Recent geopend" op het startscherm en via het ⋮-menu (dialoog), schakelaar "Recente documenten onthouden" -->
 <!-- fix-8: Mistral-plan heet nu Free -->
+<!-- fix-9: verbergen van rekeningnummers, klantnummers en adressen in de AI-toestemming -->
 <!-- fix-7: Samenvatting (kopknop, paneel, toestemmingsdialoog, AI-instellingen); CSP connect-src + api.mistral.ai en api.anthropic.com -->
 <html lang="nl">
 <head>
@@ -437,7 +438,12 @@
     <p id="ai-tm-extra" class="hulp" hidden></p>
     <p id="ai-tm-training" class="hulp" hidden>Op het gratis plan van Mistral kan je tekst voor training worden gebruikt, tenzij je dat uitzet in de Mistral-console (Privacy).</p>
     <p class="hulp">Verstuur geen documenten met gegevens die niet gedeeld mogen worden.</p>
-    <label class="keuze-optie keuze-los" for="ai-tm-maskeer"><input type="checkbox" id="ai-tm-maskeer" checked> IBAN's en lange nummers maskeren vóór verzenden</label>
+    <!-- fix-9: per soort gevonden gegevens vragen of ze verborgen moeten worden -->
+    <fieldset id="ai-tm-verberg" class="ai-tm-verberg">
+      <legend>Gevonden gegevens verbergen vóór verzenden?</legend>
+      <div id="ai-tm-verberg-lijst"></div>
+      <p id="ai-tm-verberg-geen" class="hulp" hidden>Geen rekeningnummers, klantnummers of adressen gevonden.</p>
+    </fieldset>
     <div class="knoppen">
       <button type="button" id="ai-tm-annuleer" class="knop">Annuleren</button>
       <button type="button" id="ai-tm-akkoord" class="knop knop-primair">Akkoord</button>

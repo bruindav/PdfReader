@@ -2,6 +2,7 @@
 <!-- fix-5 -->
 <!-- fix-6: Recent geopend (kopie van de laatste 6 PDF's op dit toestel) -->
 <!-- fix-7: samenvattingen; optionele AI-samenvatting via Mistral of Anthropic (Claude); API-sleutel -->
+<!-- fix-9: verbergen per soort gegevens -->
 <html lang="nl">
 <head>
   <meta charset="utf-8">
@@ -66,7 +67,7 @@
     <h2 id="ai">AI-samenvatting (optioneel)</h2>
     <p>De samenvatting <strong>op je toestel</strong> maakt PdfReader zelf, zonder AI en zonder internet: daarbij wordt niets verstuurd. De <strong>AI-samenvatting</strong> werkt anders:</p>
     <ul>
-      <li><strong>Wat wordt verstuurd:</strong> de tekst van het document (per pagina, met paginanummers) en een vaste opdracht om samen te vatten. Rekeningnummers (IBAN) en lange nummers worden standaard gemaskeerd; dat kun je per keer uitzetten. Niet verstuurd: het PDF-bestand zelf, afbeeldingen, je aantekeningen, de bestandsnaam en wachtwoorden.</li>
+      <li><strong>Wat wordt verstuurd:</strong> de tekst van het document (per pagina, met paginanummers) en een vaste opdracht om samen te vatten. Gevonden rekeningnummers (IBAN), klantnummers, kenmerken en andere lange nummers, en adressen (straat met huisnummer, postbus, postcode en plaats) worden standaard verborgen; in de toestemmingsvraag kies je per soort of dat gebeurt. Herkenning is automatisch en niet perfect. Niet verstuurd: het PDF-bestand zelf, afbeeldingen, je aantekeningen, de bestandsnaam en wachtwoorden.</li>
       <li><strong>Naar wie:</strong> naar de aanbieder die jij kiest: <strong>Mistral</strong> (Mistral AI, Frankrijk; api.mistral.ai) of <strong>Anthropic</strong> (Claude; api.anthropic.com), met jouw eigen API-sleutel. Er zit geen server van PdfReader tussen. In de Android-app verstuurt de app het verzoek rechtstreeks via een beveiligde HTTPS-verbinding naar alleen deze twee adressen.</li>
       <li><strong>Alleen na toestemming:</strong> elke keer en per document vraagt PdfReader <em>Ben je akkoord dat AI een samenvatting maakt?</em> Zonder <em>Akkoord</em> wordt niets verstuurd, ook niet automatisch bij heropenen.</li>
       <li><strong>Voorwaarden van de aanbieder:</strong> voor de verstuurde tekst gelden de voorwaarden en bewaartermijnen van Mistral of Anthropic. <strong>Let op bij het gratis plan van Mistral:</strong> verzoeken kunnen standaard worden gebruikt om modellen te trainen. Zet dat uit in <a href="https://console.mistral.ai" target="_blank" rel="noopener noreferrer">console.mistral.ai</a> bij <em>Privacy</em>. Verstuur geen documenten met gegevens die niet gedeeld mogen worden.</li>

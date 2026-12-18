@@ -2,5 +2,6 @@
 // fix-6
 // fix-7
 // fix-8
+// fix-9
 // Versie van de web-app; getoond bij "Over PdfReader". Houd gelijk aan VERSION in sw.js.
-export const VERSIE = 'fix-8';
+export const VERSIE = 'fix-9';

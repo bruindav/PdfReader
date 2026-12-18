@@ -1,4 +1,5 @@
 // fix-7
+// fix-9: keuze per soort gevoelige gegevens in de AI-toestemming
 // Samenvatting van het geopende document: paneel (mobiel volledig scherm, desktop zijpaneel), tabbladen
 // "Op je toestel" (lokaal, Web Worker, geen netwerk) en "AI" (Mistral of Claude, alleen met eigen sleutel en
 // toestemming per document), toestemmingsdialoog, AI-instellingen, kopiëren/delen en bewaren per document.
@@ -12,7 +13,7 @@ import {
   PROVIDERS, getSettings, setSettings, getKey, setKey, clearKey, isRemembered, looksValid, keyTail, modelLabel,
 } from './ai-key.js';
 import {
-  AiError, pagesToBlocks, planChunks, requestCount, estimate, summarizeWithAi, testKey, MAX_CHUNKS,
+  AiError, pagesToBlocks, detectSensitive, SENSITIVE_KINDS, planChunks, requestCount, estimate, summarizeWithAi, testKey, MAX_CHUNKS,
 } from './ai-client.js';
 import { isAndroidApp, androidShareText } from './android-bridge.js';
 
@@ -745,10 +746,26 @@ export function initSummary(deps) {
   function askConsent({ provider, model, pages }) {
     return new Promise((resolve) => {
       const dlg = $('dlg-ai-toestemming');
-      const maskBox = $('ai-tm-maskeer');
-      maskBox.checked = true;
+      // fix-9: per gevonden soort een vinkje (standaard aan) om te verbergen
+      const counts = detectSensitive(pagesToBlocks(pages, { mask: false }).map((b) => b.text).join('\n'));
+      const lijst = $('ai-tm-verberg-lijst');
+      lijst.replaceChildren();
+      const boxes = {};
+      for (const k of SENSITIVE_KINDS) {
+        if (!counts[k.key]) continue;
+        const lab = document.createElement('label');
+        lab.className = 'keuze-optie keuze-los';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.checked = true; cb.id = `ai-tm-verberg-${k.key}`;
+        lab.htmlFor = cb.id;
+        lab.append(cb, document.createTextNode(` ${k.label} verbergen (${counts[k.key]} gevonden)`));
+        lijst.append(lab);
+        boxes[k.key] = cb;
+      }
+      $('ai-tm-verberg-geen').hidden = Object.keys(boxes).length > 0;
+      const maskOpts = () => ({ iban: boxes.iban ? boxes.iban.checked : true, klant: boxes.klant ? boxes.klant.checked : true, adres: boxes.adres ? boxes.adres.checked : true });
       const fill = () => {
-        const plan = planChunks(pagesToBlocks(pages, { mask: maskBox.checked }));
+        const plan = planChunks(pagesToBlocks(pages, { mask: maskOpts() }));
         const nPages = pages.filter((p) => p.lines.length).length;
         const est = estimate(plan, provider, model);
         const wie = provider === 'anthropic' ? 'Anthropic (Claude)' : 'Mistral';
@@ -776,11 +793,11 @@ export function initSummary(deps) {
         $('ai-tm-training').hidden = provider !== 'mistral';
       };
       fill();
-      maskBox.onchange = fill;
+      Object.values(boxes).forEach((b) => { b.onchange = fill; });
       dlg.returnValue = '';
       dlg.addEventListener('close', () => {
-        maskBox.onchange = null;
-        resolve(dlg.returnValue === 'akkoord' ? { mask: maskBox.checked } : null);
+        Object.values(boxes).forEach((b) => { b.onchange = null; });
+        resolve(dlg.returnValue === 'akkoord' ? { mask: maskOpts() } : null);
       }, { once: true });
       openDialog(dlg, { focus: $('ai-tm-annuleer') });
     });
