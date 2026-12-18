@@ -547,7 +547,7 @@ export function initSummary(deps) {
       case 'too-big-doc': return { title: 'Te groot', text: 'Dit document is te groot voor een AI-samenvatting; gebruik de samenvatting op je toestel.' };
       case 'unavailable': return { title: `${naam} is nu niet bereikbaar`, text: `${naam} is tijdelijk niet beschikbaar${status}. Probeer later opnieuw.`, retry: true };
       case 'offline': return { title: 'Geen internetverbinding', text: 'Geen internetverbinding. De samenvatting op je toestel werkt wel offline.', retry: true };
-      case 'cors': return { title: 'Mistral werkt niet in de browser', text: 'Mistral staat verzoeken rechtstreeks vanuit een webbrowser niet toe. Gebruik de PdfReader-app voor Android, of kies Claude in de AI-instellingen.', key: true };
+      case 'cors': return { title: 'Mistral niet bereikbaar', text: 'Controleer je internetverbinding en probeer het opnieuw. Werkt het daarna nog niet: Mistral staat verzoeken rechtstreeks vanuit een webbrowser waarschijnlijk niet toe. Gebruik dan de PdfReader-app voor Android, of kies Claude in de AI-instellingen.', key: true };
       case 'blocked': return { title: 'Verbinding geblokkeerd', text: 'Verbinding geblokkeerd door de beveiligingsinstellingen van de app.' };
       case 'cancelled': return { title: 'Geannuleerd', text: 'De AI-samenvatting is geannuleerd. Er is niets bewaard.' };
       case 'timeout': return { title: 'Duurde te lang', text: 'Er kwam geen antwoord binnen 2 minuten. Probeer het opnieuw.', retry: true };
@@ -636,6 +636,13 @@ export function initSummary(deps) {
       body.id = 'sv-ai-resultaat';
       renderAiText(body, ai.text);
       panAi.append(body);
+    } else if (panLokaal.querySelector('[data-melding="geen-tekst"]')) {
+      // fix-7: scan zonder tekst – geen AI-knop tonen
+      const box = el('div', 'sv-melding');
+      box.setAttribute('role', 'status');
+      box.dataset.melding = 'geen-tekst-ai';
+      box.append(el('p', 'sv-melding-titel', 'Geen tekst gevonden'), el('p', null, 'Dit document bevat geen leesbare tekst (waarschijnlijk een scan). Een AI-samenvatting is niet mogelijk.'));
+      panAi.append(box);
     } else {
       const { provider, model } = getSettings();
       const naam = PROVIDERS[provider].name;

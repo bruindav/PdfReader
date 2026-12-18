@@ -343,6 +343,7 @@ function extractFacts(pages, type) {
     if (f.kind === 'onderwerp') return 1;
     if (f.kind === 'periode') return 2;
     if (KEY.has(f.label)) return 3;
+    if (f.kind === 'iban') return 3.5; // fix-7: IBAN direct na saldi/totalen
     if (f.kind === 'referentie') return 4;
     if (f.kind === 'bedrag') return 5;
     if (f.kind === 'datum') return 6;
@@ -350,6 +351,10 @@ function extractFacts(pages, type) {
     return 8;
   };
   facts.sort((a, b) => rank(a) - rank(b));
+  // fix-7: los 'Saldo' weglaten als er al een begin- of eindsaldo is
+  if (facts.some((f) => f.label === 'Eindsaldo' || f.label === 'Beginsaldo')) {
+    return facts.filter((f) => f.label !== 'Saldo');
+  }
   return facts;
 }
 
