@@ -24,8 +24,11 @@ export const MAX_OUTPUT_TOKENS = 2000;
 export const TIMEOUT_MS = 120_000;
 
 // Indicatieve prijzen in USD per miljoen tokens (platform.claude.com/docs/en/about-claude/pricing, dec. 2026).
-// Haiku 5.5: boven 100.000 invoertokens per verzoek geldt het hogere tarief. Mistral: gratis Experiment-plan.
+// Haiku 5.5: boven 100.000 invoertokens per verzoek geldt het hogere tarief.
+// fix-9: Mistral vraagt ook bij het Free-plan tegoed; indicatieve prijzen (Small 4 / Medium 3.5, dec. 2026).
 const PRICES = {
+  'mistral-small-latest': { in: 0.15, out: 0.60 },
+  'mistral-medium-latest': { in: 1.5, out: 7.5 },
   'claude-haiku-5-5': { in: 0.10, out: 0.50, inHigh: 0.50, outHigh: 2.50, highFrom: 100_000 },
   'claude-sonnet-5-5': { in: 2, out: 10 },
 };
@@ -161,7 +164,6 @@ export const requestCount = (plan) => (plan.chunks.length > 1 ? plan.chunks.leng
 export function estimate(plan, provider, model) {
   const inTok = Math.ceil(plan.total / 3.5) + 400 * requestCount(plan);
   const outTok = MAX_OUTPUT_TOKENS * requestCount(plan);
-  if (provider === 'mistral') return { inTok, outTok, eur: 0, free: true };
   const p = PRICES[model];
   if (!p) return { inTok, outTok, eur: null, free: false };
   let usd = 0;

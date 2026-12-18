@@ -539,8 +539,8 @@ export function initSummary(deps) {
       case 'unauthorized': return { title: 'Je API-sleutel werkt niet', text: 'API-sleutel ongeldig of ingetrokken. Controleer of vervang de sleutel. Er zijn geen kosten gemaakt.', key: true };
       case 'forbidden': return { title: 'Geen toegang', text: 'Geen toegang met deze sleutel (rechten/werkruimte).', key: true };
       case 'payment': return company === 'Mistral'
-        // fix-9: Mistral geeft 402 als er (nog) geen actief abonnement is, ook bij het gratis plan
-        ? { title: 'Geen actief Mistral-abonnement', text: 'Mistral meldt dat er geen actief abonnement of tegoed is. Kies op console.mistral.ai bij Facturering het gratis plan (Free) en controleer bij Limieten of het actief is. Maak daarna eventueel een nieuwe API-sleutel aan; een nieuw plan of nieuwe sleutel kan een paar minuten nodig hebben.', key: true }
+        // fix-9: Mistral geeft 402 zonder tegoed, ook bij het Free-plan
+        ? { title: 'Geen tegoed bij Mistral', text: 'Mistral meldt dat er geen tegoed is. Mistral vraagt ook bij het Free-plan eerst een klein tegoed (bijvoorbeeld € 10). Koop tegoed op console.mistral.ai bij Facturering en probeer het na een paar minuten opnieuw.', key: true }
         : { title: 'Tegoed op', text: `Je tegoed bij ${company} is op. Vul het aan in je ${company}-account.` };
       case 'rate-limit': {
         const s = Number(e.retryAfter);
@@ -775,10 +775,10 @@ export function initSummary(deps) {
         $('ai-tm-tekst').textContent = `De tekst van dit document (${paginas(nPages)}, ongeveer ${nl(plan.total)} tekens) wordt naar ${wie} gestuurd om een samenvatting te maken.`;
         let kosten;
         if (est.free) kosten = 'Kosten: gratis binnen de limieten van je Mistral-abonnement.';
-        else if (est.eur == null) kosten = 'Kosten: klein bedrag, afhankelijk van je Anthropic-tarief.';
+        else if (est.eur == null) kosten = `Kosten: klein bedrag, afhankelijk van je ${provider === 'anthropic' ? 'Anthropic' : 'Mistral'}-tarief.`;
         else {
           const cent = Math.max(0.01, Math.ceil(est.eur * 100) / 100);
-          kosten = `Geschatte kosten: ca. € ${cent.toFixed(2).replace('.', ',')} (indicatief, ~${nl(est.inTok)} invoertokens), betaald via jouw Anthropic-account.`;
+          kosten = `Geschatte kosten: ca. € ${cent.toFixed(2).replace('.', ',')} (indicatief, ~${nl(est.inTok)} invoertokens), betaald via jouw ${provider === 'anthropic' ? 'Anthropic' : 'Mistral'}-account.`;
         }
         $('ai-tm-kosten').textContent = kosten;
         $('ai-tm-model').textContent = `Model: ${modelLabel(provider, model)}`;
