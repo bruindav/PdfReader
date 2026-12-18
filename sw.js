@@ -5,9 +5,11 @@
 // fix-5: info-pagina's (help/privacy/disclaimer) + licentieteksten in de precache; navigaties naar een
 //        gecachete pagina krijgen die pagina (voorheen kreeg elke navigatie index.html).
 // fix-6: js/recent.js en js/recent-store.js (Recent geopend) in de precache.
+// fix-7: samenvatting-modules (incl. worker) in de precache. AI-verzoeken (api.mistral.ai, api.anthropic.com) zijn
+//        extern en worden door deze service worker NOOIT afgehandeld of gecachet (zie fetch-handler).
 // PdfReader service worker: offline app-shell + ontvangst van gedeelde PDF's (share_target).
 // Verhoog VERSION bij elke release, zodat gebruikers de melding "Nieuwe versie beschikbaar" krijgen.
-const VERSION = 'fix-6';
+const VERSION = 'fix-7';
 const SHELL_CACHE = `pdfreader-shell-${VERSION}`;
 const RUNTIME_CACHE = `pdfreader-runtime-${VERSION}`;
 const SHARE_CACHE = 'pdfreader-share';
@@ -43,6 +45,14 @@ const SHELL = [
   // fix-6
   'js/recent.js',
   'js/recent-store.js',
+  // fix-7
+  'js/summary.js',
+  'js/summary-core.js',
+  'js/summary-text.js',
+  'js/summary-worker.js',
+  'js/summary-store.js',
+  'js/ai-key.js',
+  'js/ai-client.js',
   `${PDFJS}LICENSE`,
   'vendor/pdf-lib/LICENSE-pdf-lib.md',
   'vendor/fonts/OFL.txt',
@@ -122,7 +132,7 @@ async function handleShare(request) {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return; // geen externe verzoeken afhandelen
+  if (url.origin !== self.location.origin) return; // geen externe verzoeken afhandelen (fix-7: dus ook nooit AI-verzoeken cachen)
 
   if (request.method === 'POST' && url.pathname.endsWith('/share-target')) {
     event.respondWith(handleShare(request));

@@ -4,6 +4,7 @@
 // - Bewaart een kopie van de originele bytes (zie recent-store.js), een miniatuur van pagina 1
 //   (niet bij PDF's die een wachtwoord vroegen) en naam, grootte, datum en aantal pagina's.
 // - Schakelaar "Recente documenten onthouden" (standaard aan); uitzetten wist de lijst.
+// fix-7: optionele deps.onClear (wist ook de bewaarde samenvattingen bij "Lijst wissen").
 // Veiligheid: alle tekst via textContent; miniaturen via object-URL's die direct weer worden vrijgegeven.
 import { pdfjsLib } from './loader.js';
 import { getFlag, setFlag } from './storage.js';
@@ -209,6 +210,7 @@ export function initRecent(deps) {
     });
     if (!ok) return;
     await serial(() => clearRecent()).catch(() => {});
+    if (deps.onClear) await Promise.resolve(deps.onClear()).catch(() => {}); // fix-7
     await render();
     toast('Lijst "Recent geopend" gewist.', { type: 'succes' });
   }

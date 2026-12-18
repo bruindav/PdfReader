@@ -3,10 +3,11 @@
 <!-- fix-2 -->
 <!-- fix-5: robuuste onderbalk, ⋮-menu (Help, Privacy, Disclaimer, Over) en info-pagina's in een venster -->
 <!-- fix-6: "Recent geopend" op het startscherm en via het ⋮-menu (dialoog), schakelaar "Recente documenten onthouden" -->
+<!-- fix-7: Samenvatting (kopknop, paneel, toestemmingsdialoog, AI-instellingen); CSP connect-src + api.mistral.ai en api.anthropic.com -->
 <html lang="nl">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob: data: https://api.mistral.ai https://api.anthropic.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>PdfReader</title>
@@ -58,6 +59,14 @@
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
     <!-- fix-6 -->
     <symbol id="i-recent" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <!-- fix-7 -->
+    <symbol id="i-samenvatting" viewBox="0 0 24 24"><path d="M4 7h10M4 12h12M4 17h8"/><path d="M19 3.5v4M17 5.5h4"/></symbol>
+    <symbol id="i-ster" viewBox="0 0 24 24"><path d="M12 3.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8z"/><path d="M18.5 16v4M16.5 18h4"/></symbol>
+    <symbol id="i-toestel" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></symbol>
+    <symbol id="i-kopieer" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-delen" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1"/></symbol>
+    <symbol id="i-opnieuw" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></symbol>
+    <symbol id="i-oog" viewBox="0 0 24 24"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   </svg>
 
   <noscript><p class="noscript">PdfReader heeft JavaScript nodig. Zet JavaScript aan of gebruik een recente browser.</p></noscript>
@@ -122,6 +131,10 @@
       </div>
     </div>
 
+    <!-- fix-7: samenvatting (mobiel icoon in de kop, desktop met label) -->
+    <button type="button" id="btn-samenvatting" class="knop-icoon btn-samenvatting" aria-label="Samenvatting van dit document" title="Samenvatting (S)" aria-keyshortcuts="S" aria-haspopup="dialog" aria-expanded="false" aria-controls="samenvatting" disabled aria-disabled="true">
+      <svg class="icon" aria-hidden="true"><use href="#i-samenvatting"/></svg><span class="tb-label alleen-desktop">Samenvatting</span>
+    </button>
     <!-- fix-5: ⋮-menu met info-pagina's -->
     <button type="button" id="btn-meer" class="knop-icoon btn-meer" aria-label="Meer: recent geopend, help, privacy en info" aria-haspopup="menu" aria-expanded="false" aria-controls="meermenu" title="Meer">
       <svg class="icon" aria-hidden="true"><use href="#i-meer"/></svg>
@@ -129,6 +142,9 @@
     <div id="meermenu" class="popover meermenu" role="menu" aria-label="Meer" hidden>
       <!-- fix-6 -->
       <button type="button" role="menuitem" id="menu-recent" class="menu-recent"><svg class="icon" aria-hidden="true"><use href="#i-recent"/></svg>Recent geopend</button>
+      <!-- fix-7 -->
+      <button type="button" role="menuitem" id="menu-samenvatting" class="menu-recent" disabled><svg class="icon" aria-hidden="true"><use href="#i-samenvatting"/></svg>Samenvatting</button>
+      <button type="button" role="menuitem" id="menu-ai-instellingen" class="menu-recent"><svg class="icon" aria-hidden="true"><use href="#i-ster"/></svg>AI-instellingen</button>
       <div class="menu-scheiding" role="separator"></div>
       <button type="button" role="menuitem" data-info="help.html">Help</button>
       <button type="button" role="menuitem" data-info="privacy.html">Privacy</button>
@@ -201,6 +217,31 @@
     <!-- Pagina's -->
     <div id="paginas" class="paginas" hidden></div>
   </main>
+
+  <!-- fix-7: samenvatting (mobiel: volledig scherm, modaal; desktop: zijpaneel rechts) -->
+  <aside id="samenvatting" class="sv-paneel" aria-labelledby="sv-titel" hidden>
+    <div class="sv-paneelkop">
+      <button type="button" id="sv-sluit" class="knop-icoon sv-sluit" aria-label="Samenvatting sluiten"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><span id="sv-sluit-tekst" class="sv-sluit-tekst">Sluiten</span></button>
+      <h2 id="sv-titel" class="sv-titel" tabindex="-1">Samenvatting</h2>
+    </div>
+    <div class="sv-tabs" role="tablist" aria-label="Soort samenvatting">
+      <button type="button" id="sv-tab-lokaal" class="sv-tab" role="tab" aria-selected="true" aria-controls="sv-paneel-lokaal">Op je toestel</button>
+      <button type="button" id="sv-tab-ai" class="sv-tab" role="tab" aria-selected="false" aria-controls="sv-paneel-ai" tabindex="-1">AI</button>
+    </div>
+    <div id="sv-inhoud" class="sv-inhoud">
+      <div id="sv-paneel-lokaal" class="sv-tabpaneel" role="tabpanel" aria-labelledby="sv-tab-lokaal" tabindex="0"></div>
+      <div id="sv-paneel-ai" class="sv-tabpaneel" role="tabpanel" aria-labelledby="sv-tab-ai" tabindex="0" hidden></div>
+    </div>
+    <div id="sv-acties" class="sv-acties" hidden>
+      <button type="button" id="sv-kopieer" class="sv-actie"><svg class="icon" aria-hidden="true"><use href="#i-kopieer"/></svg><span>Kopiëren</span></button>
+      <button type="button" id="sv-deel" class="sv-actie"><svg class="icon" aria-hidden="true"><use href="#i-delen"/></svg><span>Delen</span></button>
+      <button type="button" id="sv-opnieuw" class="sv-actie"><svg class="icon" aria-hidden="true"><use href="#i-opnieuw"/></svg><span>Opnieuw maken</span></button>
+    </div>
+    <div id="sv-live" class="visually-hidden" aria-live="polite"></div>
+  </aside>
+  <div id="sv-terugbalk" class="sv-terugbalk" hidden>
+    <button type="button" id="sv-terug-naar" class="knop knop-primair"><svg class="icon" aria-hidden="true"><use href="#i-terug"/></svg>Terug naar samenvatting</button>
+  </div>
 
   <div id="dropoverlay" class="dropoverlay" hidden aria-hidden="true"><p>Laat los om te openen</p></div>
 
@@ -385,6 +426,69 @@
       <button type="button" class="knop knop-links" data-recent-wis>Lijst wissen</button>
       <button type="button" class="knop knop-primair" data-sluit>Sluiten</button>
     </div>
+  </dialog>
+  <!-- fix-7: toestemming voor AI-samenvatting (per document, per verzending) -->
+  <dialog id="dlg-ai-toestemming" class="dialoog" role="alertdialog" aria-labelledby="ai-tm-titel" aria-describedby="ai-tm-tekst ai-tm-kosten">
+    <h2 id="ai-tm-titel">Ben je akkoord dat AI een samenvatting maakt?</h2>
+    <p id="ai-tm-tekst"></p>
+    <p id="ai-tm-kosten" class="ai-tm-kosten"></p>
+    <p id="ai-tm-model" class="hulp"></p>
+    <p id="ai-tm-extra" class="hulp" hidden></p>
+    <p id="ai-tm-training" class="hulp" hidden>Op het gratis plan van Mistral kan je tekst voor training worden gebruikt, tenzij je dat uitzet in de Mistral-console (Privacy).</p>
+    <p class="hulp">Verstuur geen documenten met gegevens die niet gedeeld mogen worden.</p>
+    <label class="keuze-optie keuze-los" for="ai-tm-maskeer"><input type="checkbox" id="ai-tm-maskeer" checked> IBAN's en lange nummers maskeren vóór verzenden</label>
+    <div class="knoppen">
+      <button type="button" id="ai-tm-annuleer" class="knop">Annuleren</button>
+      <button type="button" id="ai-tm-akkoord" class="knop knop-primair">Akkoord</button>
+    </div>
+  </dialog>
+  <!-- fix-7: AI-instellingen -->
+  <dialog id="dlg-ai-instellingen" class="dialoog sheet ai-instellingen" aria-labelledby="ai-inst-titel">
+    <form id="form-ai-instellingen" method="dialog" novalidate>
+      <div class="dialoog-kop">
+        <h2 id="ai-inst-titel">AI-instellingen</h2>
+        <button type="button" class="knop-icoon" data-sluit aria-label="Sluiten"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <p class="hulp">AI-samenvatting is optioneel. Zonder sleutel werkt alles behalve de AI-samenvatting.</p>
+      <fieldset class="keuze">
+        <legend>Aanbieder</legend>
+        <label class="keuze-optie"><input type="radio" name="ai-aanbieder" id="ai-aanbieder-mistral" value="mistral" checked> Mistral – gratis plan (standaard)</label>
+        <label class="keuze-optie"><input type="radio" name="ai-aanbieder" id="ai-aanbieder-anthropic" value="anthropic"> Claude (Anthropic) – betaald</label>
+      </fieldset>
+      <div id="ai-mistral-uitleg" class="ai-uitleg">
+        <p>Zo krijg je een gratis Mistral-sleutel:</p>
+        <ol class="help-stappen">
+          <li>Maak een account op <a href="https://console.mistral.ai" target="_blank" rel="noopener noreferrer">console.mistral.ai</a> en kies het gratis plan (Experiment).</li>
+          <li>Maak bij API Keys een sleutel aan en plak die hieronder.</li>
+          <li>Zet bij Privacy het gebruik van je gegevens voor training uit: op het gratis plan staat dat standaard aan.</li>
+        </ol>
+        <p class="hulp">Werkt alleen in de PdfReader-app voor Android; in een webbrowser blokkeert Mistral mogelijk de verbinding.</p>
+      </div>
+      <div id="ai-anthropic-uitleg" class="ai-uitleg" hidden>
+        <p>Maak een sleutel op <a href="https://console.anthropic.com" target="_blank" rel="noopener noreferrer">console.anthropic.com</a>. Advies: een aparte sleutel met een lage bestedingslimiet. Kosten gaan via jouw Anthropic-account.</p>
+      </div>
+      <label for="ai-model">Model</label>
+      <select id="ai-model" class="ai-select"></select>
+      <label for="ai-sleutel" id="ai-sleutel-label">API-sleutel</label>
+      <p id="ai-sleutel-status" class="hulp"></p>
+      <div class="wwveld">
+        <input id="ai-sleutel" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" aria-describedby="ai-sleutel-hint ai-sleutel-fout">
+        <button type="button" id="ai-sleutel-toon" class="knop-icoon" aria-label="Sleutel tonen" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-oog"/></svg></button>
+      </div>
+      <p id="ai-sleutel-hint" class="hulp"></p>
+      <p id="ai-sleutel-fout" class="veldfout" aria-live="polite"></p>
+      <label class="keuze-optie keuze-los" for="ai-onthoud"><input type="checkbox" id="ai-onthoud"> Onthouden op dit toestel (versleuteld)</label>
+      <p class="hulp">Standaard bewaart PdfReader de sleutel alleen tot je de app sluit. Onthouden: versleuteld op dit toestel; andere apps op bruindav.github.io kunnen er in principe bij. De sleutel gaat alleen naar de gekozen aanbieder.</p>
+      <div class="ai-test-rij">
+        <button type="button" id="ai-sleutel-test" class="knop">Sleutel testen</button>
+        <p id="ai-test-uitkomst" class="ai-test-uitkomst" aria-live="polite"></p>
+      </div>
+      <div class="knoppen">
+        <button type="button" id="ai-sleutel-wis" class="knop knop-links">Sleutel wissen</button>
+        <button type="submit" id="ai-opslaan" class="knop knop-primair">Opslaan</button>
+      </div>
+      <p class="ai-wis-rij"><button type="button" id="ai-samenvattingen-wis" class="link">Bewaarde samenvattingen wissen</button></p>
+    </form>
   </dialog>
   <!-- fix-2: bevestigen -->
   <dialog id="dlg-bevestig" class="dialoog" aria-labelledby="dlg-bev-titel" aria-describedby="dlg-bev-tekst">

@@ -11,6 +11,11 @@
 //        Bij grote lettergroottes liepen de labels van de onderbalk over elkaar. De PDF zelf wordt niet
 //        door textZoom vergroot; daarvoor is zoomen (knijpen, Groter) bedoeld. Info-pagina's (help.html,
 //        privacy.html, disclaimer.html) openen binnen de app; de terugknop werkt via de WebView-geschiedenis.
+// fix-7: native HTTPS-route voor de AI-samenvatting ('http-request'/'http-abort'): alleen POST, alleen naar
+//        exact https://api.mistral.ai/v1/chat/completions en https://api.anthropic.com/v1/messages, vaste lijst
+//        headers, geen redirects, time-outs, begrensde grootte; sleutel/tekst/antwoord worden nooit gelogd.
+//        Reden: api.mistral.ai staat browserverzoeken (CORS) niet aantoonbaar toe. Plus 'share-text' (samenvatting
+//        delen via het Android-deelmenu). 'hello' meldt http:true zodat de web-app weet dat dit kan.
 // PdfReader voor Android: een WebView-schil rond de web-app op https://bruindav.github.io/PdfReader/.
 // - Verschijnt in "Openen met" en "Delen" voor PDF's en kan standaard-PDF-app worden.
 // - Geeft de bytes van het gekozen bestand door aan de web-app via een berichtenbrug
@@ -73,6 +78,13 @@ import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.ByteArrayOutputStream
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.net.UnknownHostException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Future
+import javax.net.ssl.HttpsURLConnection
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -92,6 +104,17 @@ class MainActivity : ComponentActivity() {
         const val PDF_MIME = "application/pdf"
         const val TAG = "PdfReader"
         const val MAX_TEXT_ZOOM = 115 // fix-5: zie configureWebView()
+
+        // fix-7: AI-verzoeken – uitsluitend deze adressen en headers.
+        val AI_URLS = setOf(
+            "https://api.mistral.ai/v1/chat/completions",
+            "https://api.anthropic.com/v1/messages",
+        )
+        val AI_HEADERS = setOf("content-type", "accept", "authorization", "x-api-key", "anthropic-version")
+        const val AI_MAX_REQUEST = 2 * 1024 * 1024 // tekens
+        const val AI_MAX_RESPONSE = 1024 * 1024 // bytes
+        const val AI_CONNECT_TIMEOUT = 15_000
+        const val AI_MAX_TIMEOUT = 180_000
     }
 
     /** Een PDF die de web-app naar ons stuurt om op te slaan of te delen. */
@@ -115,6 +138,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var webContainer: FrameLayout
 
     private val io: ExecutorService = Executors.newSingleThreadExecutor()
+    private val net: ExecutorService = Executors.newFixedThreadPool(2) // fix-7: AI-verzoeken
+    private val httpCalls = ConcurrentHashMap<Int, Future<*>>() // fix-7
     private val mainHandler = Handler(Looper.getMainLooper())
     private val fileIds = AtomicInteger(1)
 
@@ -221,6 +246,8 @@ class MainActivity : ComponentActivity() {
         upload?.let { up -> io.execute { closeQuietly(up); up.file.delete() } }
         upload = null
         io.shutdown()
+        httpCalls.values.forEach { it.cancel(true) } // fix-7
+        net.shutdownNow()
         if (::webView.isInitialized) {
             (webView.parent as? ViewGroup)?.removeView(webView)
             webView.destroy()
@@ -612,7 +639,7 @@ class MainActivity : ComponentActivity() {
             "ready" -> {
                 replyProxy = proxy
                 abortUpload()
-                postJson(proxy, JSONObject().put("type", "hello").put("v", 1).put("binary", binarySupported))
+                postJson(proxy, JSONObject().put("type", "hello").put("v", 1).put("binary", binarySupported).put("http", true))
                 flushResults()
                 flushPending()
             }
@@ -637,6 +664,105 @@ class MainActivity : ComponentActivity() {
                 val up = upload ?: return
                 if (msg.optInt("id", -1) == up.id) abortUpload()
             }
+            "http-request" -> onHttpRequest(msg, proxy) // fix-7
+            "http-abort" -> httpCalls.remove(msg.optInt("id", -1))?.cancel(true) // fix-7
+            "share-text" -> onShareText(msg) // fix-7
+        }
+    }
+
+    // ---------------------------------------------------------------- fix-7: AI-verzoeken en tekst delen
+
+    private fun onHttpRequest(msg: JSONObject, proxy: JavaScriptReplyProxy) {
+        val id = msg.optInt("id", -1)
+        if (id < 0) return
+        fun reply(obj: JSONObject) = mainHandler.post {
+            httpCalls.remove(id)
+            try { if (!isDestroyed) postJson(proxy, obj.put("id", id)) } catch (e: Exception) { /* pagina weg */ }
+        }
+        fun fail(code: String) = reply(JSONObject().put("type", "http-error").put("code", code))
+
+        val url = msg.optString("url")
+        val body = msg.optString("body")
+        val headers = msg.optJSONObject("headers")
+        if (url !in AI_URLS || headers == null) { fail("refused"); return }
+        if (body.isEmpty() || body.length > AI_MAX_REQUEST) { fail("refused"); return }
+        val hdrs = mutableMapOf<String, String>()
+        for (k in headers.keys()) {
+            val name = k.lowercase()
+            if (name == "anthropic-dangerous-direct-browser-access") continue // alleen nodig in de browser
+            if (name !in AI_HEADERS) { fail("refused"); return }
+            val v = headers.optString(k)
+            if (v.isEmpty() || v.length > 512 || v.any { it == '\r' || it == '\n' }) { fail("refused"); return }
+            hdrs[name] = v
+        }
+        val timeout = msg.optInt("timeoutMs", 120_000).coerceIn(5_000, AI_MAX_TIMEOUT)
+
+        httpCalls[id] = net.submit(Runnable {
+            var conn: HttpsURLConnection? = null
+            try {
+                conn = (URL(url).openConnection() as? HttpsURLConnection) ?: run { fail("refused"); return@Runnable }
+                conn.requestMethod = "POST"
+                conn.instanceFollowRedirects = false
+                conn.useCaches = false
+                conn.connectTimeout = AI_CONNECT_TIMEOUT
+                conn.readTimeout = timeout
+                conn.doOutput = true
+                for ((k, v) in hdrs) conn.setRequestProperty(k, v)
+                val bytes = body.toByteArray(Charsets.UTF_8)
+                conn.setFixedLengthStreamingMode(bytes.size)
+                conn.outputStream.use { it.write(bytes) }
+                val status = conn.responseCode
+                val stream = (if (status >= 400) conn.errorStream else conn.inputStream)
+                val out = ByteArrayOutputStream()
+                var tooBig = false
+                stream?.use { ins ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        if (Thread.currentThread().isInterrupted) return@Runnable
+                        val n = ins.read(buf)
+                        if (n < 0) break
+                        if (out.size() + n > AI_MAX_RESPONSE) { tooBig = true; break }
+                        out.write(buf, 0, n)
+                    }
+                }
+                if (tooBig) { fail("too-big"); return@Runnable }
+                reply(
+                    JSONObject().put("type", "http-response").put("status", status)
+                        .put("body", out.toString("UTF-8"))
+                        .put("retryAfter", conn.getHeaderField("retry-after") ?: ""),
+                )
+            } catch (e: SocketTimeoutException) {
+                fail("timeout")
+            } catch (e: UnknownHostException) {
+                fail("offline")
+            } catch (e: java.io.InterruptedIOException) {
+                // geannuleerd via http-abort: geen antwoord meer nodig
+            } catch (e: IOException) {
+                // Geen details loggen (kunnen adres/headers bevatten); alleen het soort fout.
+                Log.w(TAG, "AI-verzoek mislukt: ${e.javaClass.simpleName}")
+                fail("offline")
+            } catch (e: Exception) {
+                Log.w(TAG, "AI-verzoek mislukt: ${e.javaClass.simpleName}")
+                fail("error")
+            } finally {
+                conn?.disconnect()
+            }
+        })
+    }
+
+    private fun onShareText(msg: JSONObject) {
+        val text = msg.optString("text").take(100_000)
+        if (text.isBlank()) return
+        val title = msg.optString("title").replace(Regex("[\\u0000-\\u001f]"), "").take(200)
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+                if (title.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
+            }
+            startActivity(Intent.createChooser(send, getString(R.string.delen_tekst_titel)))
+        } catch (e: ActivityNotFoundException) {
+            toast(R.string.geen_app)
         }
     }
 

@@ -6,6 +6,7 @@
 //        als opslaan via de Android-app mislukt.
 // fix-5: ⋮-menu en info-venster (help.html, privacy.html, disclaimer.html), zie infovenster.js.
 // fix-6: "Recent geopend" (laatste 6 PDF's, kopie op dit toestel), zie recent.js; wissen wist ook die lijst.
+// fix-7: Samenvatting (lokaal + optioneel AI), zie summary.js; wissen wist ook bewaarde samenvattingen.
 // PdfReader – hoofdmodule: koppelt UI, loader, viewer, aantekeningen, opslaan en service worker.
 import { bus } from './eventbus.js';
 import { loadPdf, LoadError } from './loader.js';
@@ -18,6 +19,7 @@ import { Annotations } from './annotations.js';
 import { isAndroidApp, initAndroidBridge, AndroidSaveError } from './android-bridge.js';
 import { initInfo } from './infovenster.js';
 import { initRecent } from './recent.js';
+import { initSummary } from './summary.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -77,6 +79,7 @@ const annotations = new Annotations({ viewer, scrollEl: els.lezer, confirm: conf
 let doc = null;
 let loadSeq = 0;
 let suppressPref = false;
+let summary = null; // fix-7
 
 // ---------- Toestanden ----------
 
@@ -97,6 +100,7 @@ function updateToolbar() {
   setDisabled(els.btnOpslaan, !open || !doc);
   annotations.setEnabled(open && !!doc);
   for (const t of els.tellers) setDisabled(t, !open);
+  if (summary) summary.updateButton(); // fix-7
 
   if (open) {
     const pct = Math.round(viewer.scale * 100);
@@ -629,6 +633,7 @@ $('link-help').addEventListener('click', openHelp);
 async function wisGeschiedenis() {
   clearHistory();
   await recent.clear(); // fix-6: ook de lijst "Recent geopend" en de kopieën
+  await summary.clearAll(); // fix-7: bewaarde samenvattingen
   const done = await annotations.clearStored();
   toast(done ? 'Geschiedenis en recente documenten gewist.' : 'Geschiedenis en recente documenten gewist. Aantekeningen zijn bewaard.', { type: 'succes' });
   return done;
@@ -647,11 +652,26 @@ const recent = initRecent({
   toast,
   announce,
   openDialog,
+  onClear: () => summary.clearAll(), // fix-7: "Lijst wissen" wist ook de samenvattingen
 });
 $('menu-recent').addEventListener('click', () => {
   info.closeMenu(true);
   recent.show();
 });
+
+// ---------- fix-7: samenvatting ----------
+
+summary = initSummary({
+  viewer,
+  getDoc: () => (doc && viewer.pdf ? { key: docKey(viewer.pdf), name: doc.name, locked: doc.locked } : null),
+  confirm: confirmDialog,
+  toast,
+  announce,
+  openDialog,
+  closeMenu: () => info.closeMenu(),
+});
+$('menu-samenvatting').addEventListener('click', () => { info.closeMenu(); summary.open(); });
+$('menu-ai-instellingen').addEventListener('click', () => { info.closeMenu(); summary.openSettings(); });
 
 // ---------- Knoppen openen ----------
 
@@ -848,4 +868,4 @@ takeSharedFile().then((shared) => {
 });
 
 // Voor tests en latere modules (bijv. annotaties).
-window.pdfReader = Object.freeze({ viewer, bus, annotations, recent, ZOOM_MIN, ZOOM_MAX });
+window.pdfReader = Object.freeze({ viewer, bus, annotations, recent, summary, ZOOM_MIN, ZOOM_MAX });

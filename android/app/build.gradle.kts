@@ -1,6 +1,7 @@
 // fix-3
 // fix-4: versionCode/versionName verhoogd (fix-4 = 4000 + runnummer)
 // fix-5: versionCode/versionName verhoogd (fix-5 = 5000 + runnummer)
+// fix-7: versionCode/versionName verhoogd (fix-7 = 7000 + runnummer); native AI-verzoeken via de brug
 import java.io.File
 
 plugins {
@@ -29,8 +30,8 @@ android {
         applicationId = "io.github.bruindav.pdfreader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5000 + runNumber // altijd hoger dan de fix-4-builds (4000 + runnummer)
-        versionName = "fix-5.$runNumber"
+        versionCode = 7000 + runNumber // fix-7: altijd hoger dan de fix-5-builds (5000 + runnummer)
+        versionName = "fix-7.$runNumber"
     }
 
     signingConfigs {
