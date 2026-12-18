@@ -538,7 +538,10 @@ export function initSummary(deps) {
       case 'no-key': return { title: 'Stel eerst je API-sleutel in', text: `Voor een AI-samenvatting heb je een eigen API-sleutel van ${company} nodig.`, key: true };
       case 'unauthorized': return { title: 'Je API-sleutel werkt niet', text: 'API-sleutel ongeldig of ingetrokken. Controleer of vervang de sleutel. Er zijn geen kosten gemaakt.', key: true };
       case 'forbidden': return { title: 'Geen toegang', text: 'Geen toegang met deze sleutel (rechten/werkruimte).', key: true };
-      case 'payment': return { title: 'Tegoed op', text: `Je tegoed bij ${company} is op. Vul het aan in je ${company}-account.` };
+      case 'payment': return company === 'Mistral'
+        // fix-9: Mistral geeft 402 als er (nog) geen actief abonnement is, ook bij het gratis plan
+        ? { title: 'Geen actief Mistral-abonnement', text: 'Mistral meldt dat er geen actief abonnement of tegoed is. Kies op console.mistral.ai bij Facturering het gratis plan (Free) en controleer bij Limieten of het actief is. Maak daarna eventueel een nieuwe API-sleutel aan; een nieuw plan of nieuwe sleutel kan een paar minuten nodig hebben.', key: true }
+        : { title: 'Tegoed op', text: `Je tegoed bij ${company} is op. Vul het aan in je ${company}-account.` };
       case 'rate-limit': {
         const s = Number(e.retryAfter);
         const wacht = Number.isFinite(s) && s > 0 ? ` (over ongeveer ${s < 120 ? `${Math.ceil(s)} seconden` : `${Math.ceil(s / 60)} minuten`})` : '';
