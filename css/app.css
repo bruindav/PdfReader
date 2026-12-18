@@ -976,3 +976,7 @@ body.tekenmodus .btn-samenvatting { display: none; }
 .ai-tm-beelden .keuze-los:has(input:disabled) { opacity: .6; cursor: not-allowed; }
 .ai-tm-nodig { font-weight: 600; color: var(--danger); margin: 4px 0 8px; }
 .sv-ai-scan-uitleg { margin: 4px 0 8px; }
+
+/* fix-10: knoppen van de AI-toestemming altijd zichtbaar (lange dialoog op mobiel scrolt erboven) */
+#dlg-ai-toestemming { max-height: calc(100dvh - 24px); overflow-y: auto; padding-bottom: 0; }
+#dlg-ai-toestemming .knoppen { position: sticky; bottom: 0; background: var(--surface); margin: 8px -20px 0; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
