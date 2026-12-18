@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- fix-5 -->
 <!-- fix-6: Recent geopend (kopie van de laatste 6 PDF's op dit toestel) -->
+<!-- fix-7: samenvattingen; optionele AI-samenvatting via Mistral of Anthropic (Claude); API-sleutel -->
 <html lang="nl">
 <head>
   <meta charset="utf-8">
@@ -29,10 +30,11 @@
   </nav>
   <main class="info-inhoud" id="inhoud">
     <h1>Privacy</h1>
-    <p class="bijgewerkt">Laatst bijgewerkt: 14 november 2026</p>
+    <p class="bijgewerkt">Laatst bijgewerkt: 18 december 2026</p>
     <div class="kader">
       <p class="intro"><strong>Kort gezegd:</strong> alles gebeurt op je eigen toestel. Je PDF's en aantekeningen worden nergens naartoe gestuurd.</p>
       <p>Voor <strong>Recent geopend</strong> bewaart PdfReader een kopie van de laatste 6 PDF's die je opende, alleen op dit toestel. Dat kun je uitzetten en wissen (zie hieronder).</p>
+      <p>Enige uitzondering: de <strong>AI-samenvatting</strong> (optioneel). Alleen als jij daar per document <em>Akkoord</em> op geeft, gaat de tekst van dat document naar Mistral of Anthropic (Claude). Zie <a href="#ai">AI-samenvatting</a>.</p>
     </div>
 
     <h2 id="lokaal">Alles blijft op je toestel</h2>
@@ -54,13 +56,26 @@
           <li>Eén document weghalen: tik in de lijst op het kruisje (<em>Uit lijst verwijderen</em>). Alles weghalen: <em>Lijst wissen</em>.</li>
         </ul>
       </li>
+      <li><strong>Samenvattingen</strong> (in IndexedDB, max. 50): per document de samenvatting die je liet maken (op je toestel en eventueel met AI), zodat je hem later direct terugziet. Nooit de volledige tekst van het document en nooit je API-sleutel. Van PDF's met een wachtwoord wordt geen samenvatting bewaard.</li>
+      <li><strong>AI-instellingen</strong> (in localStorage): gekozen aanbieder en model. Je <strong>API-sleutel</strong> staat standaard alleen in het geheugen en is weg als je de app sluit. Kies je <em>Onthouden op dit toestel</em>, dan staat hij versleuteld in IndexedDB (zie <a href="#ai">AI-samenvatting</a>).</li>
       <li><strong>Voorkeuren</strong> (in localStorage): per document de laatste pagina en zoom, je zoomvoorkeur, de laatst gekozen kleur en dikte, en of je een uitleg al hebt gezien. Geen bestandsnamen of mappen.</li>
       <li><strong>De app zelf</strong> (in de cache van de browser), zodat PdfReader ook zonder internet werkt.</li>
     </ul>
     <p>Niemand anders kan hierbij, ook de maker van PdfReader niet.</p>
 
+    <h2 id="ai">AI-samenvatting (optioneel)</h2>
+    <p>De samenvatting <strong>op je toestel</strong> maakt PdfReader zelf, zonder AI en zonder internet: daarbij wordt niets verstuurd. De <strong>AI-samenvatting</strong> werkt anders:</p>
+    <ul>
+      <li><strong>Wat wordt verstuurd:</strong> de tekst van het document (per pagina, met paginanummers) en een vaste opdracht om samen te vatten. Rekeningnummers (IBAN) en lange nummers worden standaard gemaskeerd; dat kun je per keer uitzetten. Niet verstuurd: het PDF-bestand zelf, afbeeldingen, je aantekeningen, de bestandsnaam en wachtwoorden.</li>
+      <li><strong>Naar wie:</strong> naar de aanbieder die jij kiest: <strong>Mistral</strong> (Mistral AI, Frankrijk; api.mistral.ai) of <strong>Anthropic</strong> (Claude; api.anthropic.com), met jouw eigen API-sleutel. Er zit geen server van PdfReader tussen. In de Android-app verstuurt de app het verzoek rechtstreeks via een beveiligde HTTPS-verbinding naar alleen deze twee adressen.</li>
+      <li><strong>Alleen na toestemming:</strong> elke keer en per document vraagt PdfReader <em>Ben je akkoord dat AI een samenvatting maakt?</em> Zonder <em>Akkoord</em> wordt niets verstuurd, ook niet automatisch bij heropenen.</li>
+      <li><strong>Voorwaarden van de aanbieder:</strong> voor de verstuurde tekst gelden de voorwaarden en bewaartermijnen van Mistral of Anthropic. <strong>Let op bij het gratis plan van Mistral:</strong> verzoeken kunnen standaard worden gebruikt om modellen te trainen. Zet dat uit in <a href="https://console.mistral.ai" target="_blank" rel="noopener noreferrer">console.mistral.ai</a> bij <em>Privacy</em>. Verstuur geen documenten met gegevens die niet gedeeld mogen worden.</li>
+      <li><strong>Je API-sleutel:</strong> standaard alleen in het geheugen (weg na sluiten). Kies je <em>Onthouden op dit toestel</em>, dan wordt hij versleuteld (AES-GCM, met een niet-exporteerbare sleutel van de browser) in IndexedDB bewaard. Dat beschermt tegen uitlezen via back-ups of kopieën van de opslag, maar <strong>niet</strong> tegen kwaadwillende code op hetzelfde webadres: alle apps op <em>bruindav.github.io</em> delen de browser-opslag. Gebruik daarom een aparte sleutel met een lage bestedingslimiet en trek hem in bij twijfel. De sleutel gaat alleen naar de gekozen aanbieder en komt nooit in meldingen, exports of bewaarde samenvattingen.</li>
+      <li><strong>Wissen:</strong> <strong>⋮ → AI-instellingen → Sleutel wissen</strong> haalt de sleutel uit het geheugen en van dit toestel. <strong>Bewaarde samenvattingen wissen</strong> staat in hetzelfde scherm; ze worden ook gewist met <em>Gegevens wissen</em> hieronder en met <em>Recent geopend → Lijst wissen</em>.</li>
+    </ul>
+
     <h2 id="wissen">Gegevens wissen</h2>
-    <p class="alleen-ingebed">Met deze knop wis je de geschiedenis (laatste pagina en zoom per document) en de lijst <em>Recent geopend</em> met de bewaarde kopieën. Heb je aantekeningen bewaard, dan vraagt PdfReader eerst of die ook weg mogen.</p>
+    <p class="alleen-ingebed">Met deze knop wis je de geschiedenis (laatste pagina en zoom per document), de bewaarde samenvattingen en de lijst <em>Recent geopend</em> met de bewaarde kopieën. Heb je aantekeningen bewaard, dan vraagt PdfReader eerst of die ook weg mogen.</p>
     <p><button type="button" id="wis-gegevens" class="knop" hidden>Geschiedenis, recente documenten en aantekeningen wissen</button></p>
     <p id="wis-status" class="wis-status alleen-ingebed" role="status"></p>
     <p class="alleen-los">In PdfReader vind je de knop <strong>Gegevens wissen</strong> via het menu <strong>⋮ → Privacy</strong>, of bij <strong>Help → Geschiedenis wissen</strong> op het startscherm. Alleen de recente documenten wissen: <strong>⋮ → Recent geopend → Lijst wissen</strong>.</p>
@@ -79,7 +94,7 @@
     <ul>
       <li>De app vraagt <strong>geen extra rechten</strong>: geen toegang tot je contacten, camera, microfoon of locatie.</li>
       <li>De app leest alleen de bestanden die <strong>jij zelf kiest</strong> (via Openen, Openen met of Delen) en schrijft alleen naar de plek die <strong>jij kiest</strong> bij Opslaan.</li>
-      <li>Internet gebruikt de app alleen om PdfReader zelf van GitHub Pages te laden en bij te werken.</li>
+      <li>Internet gebruikt de app om PdfReader zelf van GitHub Pages te laden en bij te werken, en, alleen na jouw akkoord, voor de optionele AI-samenvatting (uitsluitend naar api.mistral.ai of api.anthropic.com).</li>
     </ul>
 
     <h2 id="contact">Contact</h2>
@@ -87,7 +102,7 @@
     <p>Verandert er iets aan deze privacyverklaring, dan zie je dat aan de datum bovenaan.</p>
   </main>
   <footer class="info-voet">
-    <p>PdfReader versie <span data-versie>fix-6</span> · gratis en zonder reclame · <a href="https://bruindav.github.io/DigidaveStore/" target="_blank" rel="noopener noreferrer">DigiDave Store</a></p>
+    <p>PdfReader versie <span data-versie>fix-7</span> · gratis en zonder reclame · <a href="https://bruindav.github.io/DigidaveStore/" target="_blank" rel="noopener noreferrer">DigiDave Store</a></p>
   </footer>
 </body>
 </html>

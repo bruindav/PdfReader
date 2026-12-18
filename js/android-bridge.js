@@ -1,6 +1,8 @@
 // fix-3
 // fix-4: controle vóór verzenden (niet leeg, begint met %PDF-), 'save-abort' bij leesfouten,
 //        duidelijke foutcodes (AndroidSaveError) en resultaten die na een herstart van de app binnenkomen.
+// fix-7: native HTTPS-route voor de AI-samenvatting (alleen POST naar exact twee adressen, zie ai-client.js) en
+//        tekst delen (samenvatting) via het Android-deelmenu.
 // Module "android-bridge": koppeling met de Android-app (WebView-schil, map android/).
 // Alleen actief als de Android-app het object `PdfReaderAndroid` heeft geïnjecteerd. De app doet dat
 // via WebViewCompat.addWebMessageListener, uitsluitend voor de origin https://bruindav.github.io.
@@ -12,12 +14,17 @@
 //               {type:'save-begin', id, name, size, action:'save'|'share'}
 //               ArrayBuffer | {type:'save-chunk', id, b64}   (herhaald)
 //               {type:'save-end', id} | {type:'save-abort', id}
-//   app → web:  {type:'hello', v:1, binary:boolean}
+//               {type:'http-request', id, url, headers:{…}, body, timeoutMs}   (fix-7; app controleert url/headers)
+//               {type:'http-abort', id}
+//               {type:'share-text', title, text}                               (fix-7)
+//   app → web:  {type:'hello', v:1, binary:boolean, http?:boolean}   (http: fix-7)
 //               {type:'file-begin', id, name, size}
 //               ArrayBuffer | {type:'file-chunk', id, b64}   (herhaald)
 //               {type:'file-end', id} | {type:'file-error', id?, code}
 //               {type:'save-result', id, name, status:'saved'|'shared'|'cancelled'|'error'|'too-big'|'empty'|
 //                                                     'incomplete'|'not-pdf'|'write-failed'|'lost'}
+//               {type:'http-response', id, status, body, retryAfter}            (fix-7)
+//               {type:'http-error', id, code:'offline'|'timeout'|'refused'|'too-big'|'error'}
 
 const BRIDGE_NAME = 'PdfReaderAndroid';
 const CHUNK = 512 * 1024; // bytes per bericht
@@ -46,6 +53,9 @@ let handlers = { onFile: null, onError: null, onSaveResult: null };
 let incoming = null; // { id, name, size, parts: [], received }
 let nextSaveId = 1;
 const pendingSaves = new Map(); // id -> {resolve, reject}
+const pendingHttp = new Map(); // fix-7: id -> {resolve, reject}
+let nextHttpId = 1;
+let httpSupported = false; // fix-7: de app meldt dit in 'hello'
 let saveChain = Promise.resolve();
 
 const send = (obj) => bridge().postMessage(JSON.stringify(obj));
@@ -96,6 +106,7 @@ function onMessage(event) {
   switch (msg.type) {
     case 'hello':
       binary = msg.binary === true;
+      httpSupported = msg.http === true; // fix-7: alleen APK's vanaf fix-7
       break;
     case 'file-begin':
       incoming = { id: msg.id, name: String(msg.name || ''), size: Number(msg.size) || 0, parts: [], received: 0 };
@@ -127,6 +138,27 @@ function onMessage(event) {
       pendingSaves.delete(msg.id);
       if (msg.status === 'saved' || msg.status === 'shared' || msg.status === 'cancelled') p.resolve(msg.status);
       else p.reject(new AndroidSaveError(String(msg.status || 'error')));
+      break;
+    }
+    case 'http-response': { // fix-7
+      const p = pendingHttp.get(msg.id);
+      if (!p) break;
+      pendingHttp.delete(msg.id);
+      p.resolve({
+        status: Number(msg.status) || 0,
+        body: typeof msg.body === 'string' ? msg.body : '',
+        retryAfter: typeof msg.retryAfter === 'string' ? msg.retryAfter : '',
+      });
+      break;
+    }
+    case 'http-error': { // fix-7
+      const p = pendingHttp.get(msg.id);
+      if (!p) break;
+      pendingHttp.delete(msg.id);
+      const err = new Error('android-http');
+      err.name = 'AndroidHttpError';
+      err.code = ['offline', 'timeout', 'refused', 'too-big'].includes(msg.code) ? msg.code : 'error';
+      p.reject(err);
       break;
     }
     default:
@@ -197,4 +229,43 @@ export function androidSave(blobOrPromise, fileName, action = 'save') {
   const run = saveChain.then(() => transfer(blobOrPromise, fileName, action));
   saveChain = run.catch(() => {});
   return run;
+}
+
+// ---------------------------------------------------------------- fix-7
+
+/** True als de Android-app de native HTTPS-route aanbiedt (brug aanwezig, gestart en app-versie ≥ fix-7). */
+export const canAndroidHttp = () => !!bridge() && started && httpSupported;
+
+/**
+ * POST via de Android-app (geen CORS nodig). De app staat alleen https://api.mistral.ai/v1/chat/completions en
+ * https://api.anthropic.com/v1/messages toe, met een vaste lijst headers. De sleutel wordt nergens gelogd.
+ * @returns {Promise<{status:number, body:string, retryAfter:string}>}
+ */
+export function androidHttpPost({ url, headers, body, timeoutMs = 120000, signal = null }) {
+  if (!canAndroidHttp()) return Promise.reject(new Error('android-bridge-missing'));
+  const id = nextHttpId++;
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      if (!pendingHttp.has(id)) return;
+      pendingHttp.delete(id);
+      try { send({ type: 'http-abort', id }); } catch { /* */ }
+      reject(new DOMException('Afgebroken', 'AbortError'));
+    };
+    pendingHttp.set(id, {
+      resolve: (v) => { if (signal) signal.removeEventListener('abort', onAbort); resolve(v); },
+      reject: (e) => { if (signal) signal.removeEventListener('abort', onAbort); reject(e); },
+    });
+    if (signal) {
+      if (signal.aborted) { onAbort(); return; }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+    send({ type: 'http-request', id, url, headers, body, timeoutMs });
+  });
+}
+
+/** Deelt platte tekst via het Android-deelmenu. */
+export function androidShareText(title, text) {
+  if (!bridge() || !httpSupported) return false; // oudere app kent 'share-text' niet
+  send({ type: 'share-text', title: String(title || '').slice(0, 200), text: String(text || '').slice(0, 100000) });
+  return true;
 }

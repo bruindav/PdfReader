@@ -3,6 +3,7 @@
 <!-- fix-3 -->
 <!-- fix-5 -->
 <!-- fix-6 -->
+<!-- fix-7 -->
 # PdfReader
 
 Een rustige, reclamevrije PDF-lezer die in de browser draait: **https://bruindav.github.io/PdfReader/**
@@ -16,6 +17,7 @@ Een rustige, reclamevrije PDF-lezer die in de browser draait: **https://bruindav
 - **Aantekenen** (fix-2): pen, lijn, ovaal, rechthoek en tekst, in 8 vaste kleuren of een eigen kleur, 3 lijndiktes en 3 tekstgroottes. Selecteren, verplaatsen, formaat wijzigen, verwijderen, ongedaan maken/opnieuw. Op de telefoon teken je met 1 vinger en scroll/zoom je met 2 vingers.
 - **Help, Privacy en Disclaimer** (fix-5): [help.html](https://bruindav.github.io/PdfReader/help.html), [privacy.html](https://bruindav.github.io/PdfReader/privacy.html) en [disclaimer.html](https://bruindav.github.io/PdfReader/disclaimer.html). In de app bereikbaar via het ⋮-menu rechtsboven (Help / Privacy / Disclaimer / Over) en via Help op het startscherm. Ze openen in een venster boven de app, zodat een open PDF open blijft; de terugknop (ook in de Android-app) sluit het venster. Werken offline.
 - **Recent geopend** (fix-6): de laatste 6 geopende PDF's staan op het startscherm (miniatuur, naam, datum, aantal pagina's) en via ⋮ → *Recent geopend* als er al een document open is. PdfReader bewaart een **kopie van het bestand alleen op dit toestel**, zodat ook PDF's uit een bank-app (waarvan de leesrechten verlopen) later weer opengaan, ook offline en in de Android-app. Per document *Uit lijst verwijderen*, *Lijst wissen*, en schakelaar *Recente documenten onthouden* (standaard aan; uitzetten wist de lijst). Bij PDF's met wachtwoord wordt alleen het versleutelde origineel bewaard (geen miniatuur, nooit het wachtwoord). Aantekeningen komen bij heropenen terug.
+- **Samenvatting** (fix-7): knop bovenin (of ⋮ → *Samenvatting*, sneltoets S). Tabblad *Op je toestel*: zonder AI en zonder netwerk – documenttype, kerngegevens (datums, bedragen, IBAN gemaskeerd, kenmerken), kopjes en belangrijkste zinnen, elk met paginasprong; bewaard per document. Tabblad *AI* (optioneel): **Mistral** (standaard, gratis Experiment-plan) of **Claude** (Anthropic, betaald), met eigen API-sleutel (⋮ → *AI-instellingen*) en toestemming per document.
 - Aantekeningen worden automatisch op je toestel bewaard (per document, in IndexedDB; geen PDF-inhoud) en komen terug als je dezelfde PDF opnieuw opent.
 - Opslaan **met aantekeningen** (echte PDF-annotaties, zichtbaar in elke PDF-app, optioneel vastgezet in de pagina) of het **origineel** (byte-voor-byte ongewijzigd). Werkt ook bij beveiligde PDF's zoals bankafschriften.
 
@@ -88,7 +90,7 @@ Android installeert een update alleen over de oude heen als beide met dezelfde s
 
 Statische PWA zonder build-stap: `index.html`, `css/`, `js/` (ES-modules), `sw.js` (service worker), `manifest.webmanifest`, `icons/`.
 Rendering met [pdf.js](https://mozilla.github.io/pdf.js/) (Mozilla, Apache-2.0), lokaal meegeleverd in `vendor/pdfjs/` – zie de README daar.
-Strikte Content-Security-Policy, geen externe verzoeken.
+Strikte Content-Security-Policy, geen externe verzoeken – behalve (fix-7) de optionele AI-samenvatting: `connect-src` staat daarvoor alleen `https://api.mistral.ai` en `https://api.anthropic.com` toe.
 
 ### Aantekeningen (fix-2)
 
@@ -119,6 +121,17 @@ Na het maken wordt het resultaat altijd met pdf.js opnieuw geopend ter controle;
 - Max. 6 documenten; het oudste valt eraf. Bestanden > 50 MB worden niet bewaard (eenmalige melding). Bij `QuotaExceededError` wordt het oudste andere document verwijderd en opnieuw geprobeerd.
 - Miniatuur: pagina 1, 160 px breed, WebP (anders JPEG); niet bij PDF's die een wachtwoord vroegen. Getoond via object-URL's die na het laden direct worden vrijgegeven. Namen altijd via `textContent`.
 - Instelling in localStorage `pdfreader.recent` (standaard aan). "Gegevens wissen" (privacypagina) en "Geschiedenis wissen" wissen ook deze lijst.
+
+### Samenvatting (fix-7)
+
+- Modules: `js/summary.js` (paneel, tabbladen, toestemming, AI-instellingen, kopiëren/delen), `js/summary-text.js` (tekst per pagina via `getTextContent`, regels via `transform[5]`/`hasEOL`), `js/summary-core.js` (algoritme, pure functies), `js/summary-worker.js` (module-worker; reserve: hoofdthread), `js/summary-store.js` (IndexedDB `pdfreader-summary`, max. 50, sleutel = docKey `fp0|fp1`), `js/ai-key.js` (instellingen + sleutelopslag), `js/ai-client.js` (**alle** AI-netwerkverkeer).
+- Lokaal: documenttype met trefwoordscores; datums (gevalideerd), bedragen (gelabeld: Totaal, Te betalen, Begin-/Eindsaldo, BTW), IBAN's (mod-97, gemaskeerd), kenmerken; kopjes uit de PDF-outline of uit lettergrootte/nummering; belangrijkste zinnen met TF-IDF + TextRank (max. 3000 zinnen, daarboven voorselectie per pagina). Kop-/voetteksten op ≥ 50% van de pagina's worden genegeerd. Algoritmeversie in `ALG_VERSION`; oudere bewaarde resultaten worden opnieuw berekend.
+- AI: Mistral `POST https://api.mistral.ai/v1/chat/completions` (Bearer-sleutel; `mistral-small-latest` standaard, of `mistral-medium-latest`) of Claude `POST https://api.anthropic.com/v1/messages` (`x-api-key`, `anthropic-version: 2023-06-01`, `anthropic-dangerous-direct-browser-access: true`; `claude-haiku-5-5` standaard, of `claude-sonnet-5-5`). Tekst als `[Pagina N]`-blokken binnen `<document>`-tags; ≤ 150.000 tekens één verzoek, anders map-reduce in delen van ~100.000 tekens (max. 10). Uitvoer als platte tekst, eigen mini-renderer (`##`, `-`, `(p. N)` → paginaknop) via `textContent`.
+- **CORS**: `api.anthropic.com` staat browserverzoeken toe (preflight met `anthropic-dangerous-direct-browser-access` geeft `access-control-allow-origin: *`). Voor `api.mistral.ai` is dat niet gedocumenteerd (en volgens berichten niet zo). Daarom gaan AI-verzoeken in de **Android-app** (vanaf fix-7, `hello.http`) via een native HTTPS-route in `MainActivity.kt` (alleen POST, alleen deze twee exacte adressen, vaste headerlijst, geen redirects, time-outs 15 s/120 s, antwoord max. 1 MB, niets gelogd). In de browser: `fetch` (credentials `omit`, `no-referrer`, `no-store`); faalt Mistral met een netwerkfout terwijl je online bent, dan meldt de app dat Mistral de browser blokkeert en raadt de Android-app of Claude aan.
+- Sleutel: standaard alleen in het geheugen; optioneel versleuteld (AES-GCM, niet-exporteerbare CryptoKey in IndexedDB `pdfreader-ai`). Let op: de origin `bruindav.github.io` wordt gedeeld met andere apps – onthouden beschermt niet tegen code op dezelfde origin. Sleutel nooit in logs, meldingen, exports of bewaarde samenvattingen.
+- Toestemming per document en per verzending (titel "Ben je akkoord dat AI een samenvatting maakt?", Annuleren heeft de focus), met omvang en kostenindicatie (Mistral: gratis binnen de limieten; Claude: schatting op basis van de prijzen in `ai-client.js`). IBAN's en lange nummers worden standaard gemaskeerd vóór verzenden.
+- De service worker handelt externe verzoeken nooit af: AI-verzoeken en -antwoorden worden niet gecachet.
+- Testhaken: alle AI-verkeer via `js/ai-client.js` (Playwright `page.route('https://api.mistral.ai/**')` / `('https://api.anthropic.com/**')`); `window.pdfReader.summary` (`open()`, `close()`, `openSettings()`, `state`).
 
 ### Schermindeling op telefoons (fix-5)
 
