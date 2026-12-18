@@ -4,6 +4,7 @@
 <!-- fix-5: robuuste onderbalk, ⋮-menu (Help, Privacy, Disclaimer, Over) en info-pagina's in een venster -->
 <!-- fix-6: "Recent geopend" op het startscherm en via het ⋮-menu (dialoog), schakelaar "Recente documenten onthouden" -->
 <!-- fix-8: Mistral-plan heet nu Free -->
+<!-- fix-9: verbergen van rekeningnummers, klantnummers en adressen in de AI-toestemming -->
 <!-- fix-7: Samenvatting (kopknop, paneel, toestemmingsdialoog, AI-instellingen); CSP connect-src + api.mistral.ai en api.anthropic.com -->
 <html lang="nl">
 <head>
@@ -435,9 +436,14 @@
     <p id="ai-tm-kosten" class="ai-tm-kosten"></p>
     <p id="ai-tm-model" class="hulp"></p>
     <p id="ai-tm-extra" class="hulp" hidden></p>
-    <p id="ai-tm-training" class="hulp" hidden>Op het gratis plan van Mistral kan je tekst voor training worden gebruikt, tenzij je dat uitzet in de Mistral-console (Privacy).</p>
+    <p id="ai-tm-training" class="hulp" hidden>Bij Mistral kan je tekst standaard voor training worden gebruikt, tenzij je dat uitzet in de Mistral-console (Privacy).</p>
     <p class="hulp">Verstuur geen documenten met gegevens die niet gedeeld mogen worden.</p>
-    <label class="keuze-optie keuze-los" for="ai-tm-maskeer"><input type="checkbox" id="ai-tm-maskeer" checked> IBAN's en lange nummers maskeren vóór verzenden</label>
+    <!-- fix-9: per soort gevonden gegevens vragen of ze verborgen moeten worden -->
+    <fieldset id="ai-tm-verberg" class="ai-tm-verberg">
+      <legend>Gevonden gegevens verbergen vóór verzenden?</legend>
+      <div id="ai-tm-verberg-lijst"></div>
+      <p id="ai-tm-verberg-geen" class="hulp" hidden>Geen rekeningnummers, klantnummers of adressen gevonden.</p>
+    </fieldset>
     <div class="knoppen">
       <button type="button" id="ai-tm-annuleer" class="knop">Annuleren</button>
       <button type="button" id="ai-tm-akkoord" class="knop knop-primair">Akkoord</button>
@@ -453,17 +459,17 @@
       <p class="hulp">AI-samenvatting is optioneel. Zonder sleutel werkt alles behalve de AI-samenvatting.</p>
       <fieldset class="keuze">
         <legend>Aanbieder</legend>
-        <label class="keuze-optie"><input type="radio" name="ai-aanbieder" id="ai-aanbieder-mistral" value="mistral" checked> Mistral – gratis plan (standaard)</label>
+        <label class="keuze-optie"><input type="radio" name="ai-aanbieder" id="ai-aanbieder-mistral" value="mistral" checked> Mistral – goedkoop (standaard)</label>
         <label class="keuze-optie"><input type="radio" name="ai-aanbieder" id="ai-aanbieder-anthropic" value="anthropic"> Claude (Anthropic) – betaald</label>
       </fieldset>
       <div id="ai-mistral-uitleg" class="ai-uitleg">
-        <p>Zo krijg je een gratis Mistral-sleutel:</p>
+        <p>Zo krijg je een Mistral-sleutel:</p>
         <ol class="help-stappen">
-          <li>Maak een account op <a href="https://console.mistral.ai" target="_blank" rel="noopener noreferrer">console.mistral.ai</a> en kies het gratis plan (Free).</li>
+          <li>Maak een account op <a href="https://console.mistral.ai" target="_blank" rel="noopener noreferrer">console.mistral.ai</a> en koop bij Facturering een klein tegoed (bijvoorbeeld € 10). Mistral vraagt dat ook bij het Free-plan; een samenvatting kost meestal minder dan een cent.</li>
           <li>Maak bij API Keys een sleutel aan en plak die hieronder.</li>
-          <li>Zet bij Privacy het gebruik van je gegevens voor training uit: op het gratis plan staat dat standaard aan.</li>
+          <li>Zet bij Privacy het gebruik van je gegevens voor training uit.</li>
         </ol>
-        <p class="hulp">Werkt alleen in de PdfReader-app voor Android; in een webbrowser blokkeert Mistral mogelijk de verbinding.</p>
+        <p class="hulp">Werkt in de browser en in de PdfReader-app voor Android.</p>
       </div>
       <div id="ai-anthropic-uitleg" class="ai-uitleg" hidden>
         <p>Maak een sleutel op <a href="https://console.anthropic.com" target="_blank" rel="noopener noreferrer">console.anthropic.com</a>. Advies: een aparte sleutel met een lage bestedingslimiet. Kosten gaan via jouw Anthropic-account.</p>

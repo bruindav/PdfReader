@@ -1,4 +1,5 @@
 // fix-7
+// fix-9: keuze per soort gevoelige gegevens in de AI-toestemming
 // Samenvatting van het geopende document: paneel (mobiel volledig scherm, desktop zijpaneel), tabbladen
 // "Op je toestel" (lokaal, Web Worker, geen netwerk) en "AI" (Mistral of Claude, alleen met eigen sleutel en
 // toestemming per document), toestemmingsdialoog, AI-instellingen, kopiëren/delen en bewaren per document.
@@ -12,7 +13,7 @@ import {
   PROVIDERS, getSettings, setSettings, getKey, setKey, clearKey, isRemembered, looksValid, keyTail, modelLabel,
 } from './ai-key.js';
 import {
-  AiError, pagesToBlocks, planChunks, requestCount, estimate, summarizeWithAi, testKey, MAX_CHUNKS,
+  AiError, pagesToBlocks, detectSensitive, SENSITIVE_KINDS, planChunks, requestCount, estimate, summarizeWithAi, testKey, MAX_CHUNKS,
 } from './ai-client.js';
 import { isAndroidApp, androidShareText } from './android-bridge.js';
 
@@ -537,7 +538,10 @@ export function initSummary(deps) {
       case 'no-key': return { title: 'Stel eerst je API-sleutel in', text: `Voor een AI-samenvatting heb je een eigen API-sleutel van ${company} nodig.`, key: true };
       case 'unauthorized': return { title: 'Je API-sleutel werkt niet', text: 'API-sleutel ongeldig of ingetrokken. Controleer of vervang de sleutel. Er zijn geen kosten gemaakt.', key: true };
       case 'forbidden': return { title: 'Geen toegang', text: 'Geen toegang met deze sleutel (rechten/werkruimte).', key: true };
-      case 'payment': return { title: 'Tegoed op', text: `Je tegoed bij ${company} is op. Vul het aan in je ${company}-account.` };
+      case 'payment': return company === 'Mistral'
+        // fix-9: Mistral geeft 402 zonder tegoed, ook bij het Free-plan
+        ? { title: 'Geen tegoed bij Mistral', text: 'Mistral meldt dat er geen tegoed is. Mistral vraagt ook bij het Free-plan eerst een klein tegoed (bijvoorbeeld € 10). Koop tegoed op console.mistral.ai bij Facturering en probeer het na een paar minuten opnieuw.', key: true }
+        : { title: 'Tegoed op', text: `Je tegoed bij ${company} is op. Vul het aan in je ${company}-account.` };
       case 'rate-limit': {
         const s = Number(e.retryAfter);
         const wacht = Number.isFinite(s) && s > 0 ? ` (over ongeveer ${s < 120 ? `${Math.ceil(s)} seconden` : `${Math.ceil(s / 60)} minuten`})` : '';
@@ -745,20 +749,36 @@ export function initSummary(deps) {
   function askConsent({ provider, model, pages }) {
     return new Promise((resolve) => {
       const dlg = $('dlg-ai-toestemming');
-      const maskBox = $('ai-tm-maskeer');
-      maskBox.checked = true;
+      // fix-9: per gevonden soort een vinkje (standaard aan) om te verbergen
+      const counts = detectSensitive(pagesToBlocks(pages, { mask: false }).map((b) => b.text).join('\n'));
+      const lijst = $('ai-tm-verberg-lijst');
+      lijst.replaceChildren();
+      const boxes = {};
+      for (const k of SENSITIVE_KINDS) {
+        if (!counts[k.key]) continue;
+        const lab = document.createElement('label');
+        lab.className = 'keuze-optie keuze-los';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.checked = true; cb.id = `ai-tm-verberg-${k.key}`;
+        lab.htmlFor = cb.id;
+        lab.append(cb, document.createTextNode(` ${k.label} verbergen (${counts[k.key]} gevonden)`));
+        lijst.append(lab);
+        boxes[k.key] = cb;
+      }
+      $('ai-tm-verberg-geen').hidden = Object.keys(boxes).length > 0;
+      const maskOpts = () => ({ iban: boxes.iban ? boxes.iban.checked : true, klant: boxes.klant ? boxes.klant.checked : true, adres: boxes.adres ? boxes.adres.checked : true });
       const fill = () => {
-        const plan = planChunks(pagesToBlocks(pages, { mask: maskBox.checked }));
+        const plan = planChunks(pagesToBlocks(pages, { mask: maskOpts() }));
         const nPages = pages.filter((p) => p.lines.length).length;
         const est = estimate(plan, provider, model);
         const wie = provider === 'anthropic' ? 'Anthropic (Claude)' : 'Mistral';
         $('ai-tm-tekst').textContent = `De tekst van dit document (${paginas(nPages)}, ongeveer ${nl(plan.total)} tekens) wordt naar ${wie} gestuurd om een samenvatting te maken.`;
         let kosten;
         if (est.free) kosten = 'Kosten: gratis binnen de limieten van je Mistral-abonnement.';
-        else if (est.eur == null) kosten = 'Kosten: klein bedrag, afhankelijk van je Anthropic-tarief.';
+        else if (est.eur == null) kosten = `Kosten: klein bedrag, afhankelijk van je ${provider === 'anthropic' ? 'Anthropic' : 'Mistral'}-tarief.`;
         else {
           const cent = Math.max(0.01, Math.ceil(est.eur * 100) / 100);
-          kosten = `Geschatte kosten: ca. € ${cent.toFixed(2).replace('.', ',')} (indicatief, ~${nl(est.inTok)} invoertokens), betaald via jouw Anthropic-account.`;
+          kosten = `Geschatte kosten: ca. € ${cent.toFixed(2).replace('.', ',')} (indicatief, ~${nl(est.inTok)} invoertokens), betaald via jouw ${provider === 'anthropic' ? 'Anthropic' : 'Mistral'}-account.`;
         }
         $('ai-tm-kosten').textContent = kosten;
         $('ai-tm-model').textContent = `Model: ${modelLabel(provider, model)}`;
@@ -776,11 +796,11 @@ export function initSummary(deps) {
         $('ai-tm-training').hidden = provider !== 'mistral';
       };
       fill();
-      maskBox.onchange = fill;
+      Object.values(boxes).forEach((b) => { b.onchange = fill; });
       dlg.returnValue = '';
       dlg.addEventListener('close', () => {
-        maskBox.onchange = null;
-        resolve(dlg.returnValue === 'akkoord' ? { mask: maskBox.checked } : null);
+        Object.values(boxes).forEach((b) => { b.onchange = null; });
+        resolve(dlg.returnValue === 'akkoord' ? { mask: maskOpts() } : null);
       }, { once: true });
       openDialog(dlg, { focus: $('ai-tm-annuleer') });
     });
@@ -818,7 +838,8 @@ export function initSummary(deps) {
     warned = false;
     const key = await getKey(provider);
     const remembered = key ? await isRemembered(provider) : false;
-    $('ai-onthoud').checked = remembered;
+    // fix-9: standaard onthouden (versleuteld); alleen uit als de gebruiker dat eerder zo koos
+    $('ai-onthoud').checked = key ? remembered : true;
     $('ai-sleutel-status').textContent = key
       ? `Sleutel ingesteld (•••• ${keyTail(key)}), ${remembered ? 'onthouden op dit toestel (versleuteld)' : 'alleen deze sessie'}.`
       : 'Nog geen sleutel ingesteld.';

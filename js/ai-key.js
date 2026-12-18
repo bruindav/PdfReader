@@ -1,4 +1,5 @@
 // fix-7
+// fix-9: Mistral-sleutels kunnen langer zijn dan 32 tekens
 // Module "ai-key": AI-instellingen en API-sleutels.
 // - Aanbieder en model staan in localStorage ("pdfreader.ai"), zonder sleutel.
 // - Sleutel standaard ALLEEN in het geheugen (weg bij herstart).
@@ -17,8 +18,8 @@ export const PROVIDERS = {
       { id: 'mistral-small-latest', label: 'Mistral Small – snel (standaard)' },
       { id: 'mistral-medium-latest', label: 'Mistral Medium – grondiger' },
     ],
-    keyPattern: /^[A-Za-z0-9]{32}$/,
-    keyHint: 'Een Mistral-sleutel bestaat meestal uit 32 letters en cijfers.',
+    keyPattern: /^[A-Za-z0-9_.-]{20,200}$/, // fix-9: lengte verschilt per sleutel
+    keyHint: 'Een Mistral-sleutel bestaat uit letters en cijfers, zonder spaties.',
     console: 'https://console.mistral.ai',
   },
   anthropic: {
