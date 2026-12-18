@@ -3,6 +3,7 @@
 /* fix-5: onderbalk en tekenbalk robuust bij smalle schermen en vergrote tekst; ⋮-menu en info-venster */
 /* fix-6: "Recent geopend" (startscherm, dialoog, schakelaar) */
 /* fix-7: Samenvatting (kopknop, paneel/zijpaneel, tabbladen, badges, toestemming, AI-instellingen) */
+/* fix-10: vinkje "Afbeeldingen meesturen" in de AI-toestemming, scan-uitleg in de AI-kaart */
 /* PdfReader – stijlen. Geen externe fonts, geen inline styles (CSP). */
 
 :root {
@@ -967,3 +968,11 @@ body.tekenmodus .btn-samenvatting { display: none; }
 .ai-tm-verberg legend { font-weight: 600; padding: 0 4px; }
 .ai-tm-verberg .keuze-los { align-items: flex-start; }
 .ai-tm-verberg .keuze-los input { margin-top: 2px; }
+
+/* fix-10: afbeeldingen meesturen in de AI-toestemming */
+.ai-tm-beelden { border: 1px solid var(--rand, #ccd); border-radius: 10px; padding: 8px 12px 4px; margin: 0 0 12px; }
+.ai-tm-beelden .keuze-los { align-items: flex-start; font-weight: 600; }
+.ai-tm-beelden .keuze-los input { margin-top: 2px; }
+.ai-tm-beelden .keuze-los:has(input:disabled) { opacity: .6; cursor: not-allowed; }
+.ai-tm-nodig { font-weight: 600; color: var(--danger); margin: 4px 0 8px; }
+.sv-ai-scan-uitleg { margin: 4px 0 8px; }

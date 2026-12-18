@@ -3,6 +3,8 @@
 //        duidelijke foutcodes (AndroidSaveError) en resultaten die na een herstart van de app binnenkomen.
 // fix-7: native HTTPS-route voor de AI-samenvatting (alleen POST naar exact twee adressen, zie ai-client.js) en
 //        tekst delen (samenvatting) via het Android-deelmenu.
+// fix-10: grote AI-verzoeken (met afbeeldingen) gaan in stukken naar de app ('http-request' met parts, daarna
+//         'http-body' per stuk en 'http-end'); de app meldt dat met hello.httpChunks:true.
 // Module "android-bridge": koppeling met de Android-app (WebView-schil, map android/).
 // Alleen actief als de Android-app het object `PdfReaderAndroid` heeft geïnjecteerd. De app doet dat
 // via WebViewCompat.addWebMessageListener, uitsluitend voor de origin https://bruindav.github.io.
@@ -15,9 +17,12 @@
 //               ArrayBuffer | {type:'save-chunk', id, b64}   (herhaald)
 //               {type:'save-end', id} | {type:'save-abort', id}
 //               {type:'http-request', id, url, headers:{…}, body, timeoutMs}   (fix-7; app controleert url/headers)
+//               {type:'http-request', id, url, headers, parts:n, length, timeoutMs}             (fix-10, zonder body)
+//               {type:'http-body', id, i, part}   (i = 0..n-1, ≤ 256 K tekens per stuk)           (fix-10)
+//               {type:'http-end', id}                                                              (fix-10)
 //               {type:'http-abort', id}
 //               {type:'share-text', title, text}                               (fix-7)
-//   app → web:  {type:'hello', v:1, binary:boolean, http?:boolean}   (http: fix-7)
+//   app → web:  {type:'hello', v:1, binary:boolean, http?:boolean, httpChunks?:boolean}   (http: fix-7, httpChunks: fix-10)
 //               {type:'file-begin', id, name, size}
 //               ArrayBuffer | {type:'file-chunk', id, b64}   (herhaald)
 //               {type:'file-end', id} | {type:'file-error', id?, code}
@@ -56,6 +61,10 @@ const pendingSaves = new Map(); // id -> {resolve, reject}
 const pendingHttp = new Map(); // fix-7: id -> {resolve, reject}
 let nextHttpId = 1;
 let httpSupported = false; // fix-7: de app meldt dit in 'hello'
+let httpChunks = false; // fix-10: app kan verzoeken in stukken ontvangen
+export const HTTP_PART = 256 * 1024; // fix-10: tekens per stuk
+export const HTTP_MAX_LEGACY = 2 * 1024 * 1024; // fix-10: limiet van apps vóór fix-10 (AI_MAX_REQUEST)
+export const HTTP_MAX = 30 * 1024 * 1024; // fix-10: limiet van de app vanaf fix-10
 let saveChain = Promise.resolve();
 
 const send = (obj) => bridge().postMessage(JSON.stringify(obj));
@@ -107,6 +116,7 @@ function onMessage(event) {
     case 'hello':
       binary = msg.binary === true;
       httpSupported = msg.http === true; // fix-7: alleen APK's vanaf fix-7
+      httpChunks = msg.httpChunks === true; // fix-10
       break;
     case 'file-begin':
       incoming = { id: msg.id, name: String(msg.name || ''), size: Number(msg.size) || 0, parts: [], received: 0 };
@@ -157,7 +167,7 @@ function onMessage(event) {
       pendingHttp.delete(msg.id);
       const err = new Error('android-http');
       err.name = 'AndroidHttpError';
-      err.code = ['offline', 'timeout', 'refused', 'too-big'].includes(msg.code) ? msg.code : 'error';
+      err.code = ['offline', 'timeout', 'refused', 'too-big', 'busy'].includes(msg.code) ? msg.code : 'error';
       p.reject(err);
       break;
     }
@@ -259,8 +269,54 @@ export function androidHttpPost({ url, headers, body, timeoutMs = 120000, signal
       if (signal.aborted) { onAbort(); return; }
       signal.addEventListener('abort', onAbort, { once: true });
     }
-    send({ type: 'http-request', id, url, headers, body, timeoutMs });
+    // fix-10: groot verzoek in stukken (body is een JSON-string: knip nooit midden in een surrogaatpaar)
+    const text = String(body || '');
+    if (text.length <= HTTP_PART || !httpChunks) {
+      if (text.length > HTTP_MAX_LEGACY) {
+        pendingHttp.delete(id);
+        if (signal) signal.removeEventListener('abort', onAbort);
+        const err = new Error('android-http');
+        err.name = 'AndroidHttpError';
+        err.code = 'app-old';
+        reject(err);
+        return;
+      }
+      send({ type: 'http-request', id, url, headers, body: text, timeoutMs });
+      return;
+    }
+    if (text.length > HTTP_MAX) {
+      pendingHttp.delete(id);
+      if (signal) signal.removeEventListener('abort', onAbort);
+      const err = new Error('android-http');
+      err.name = 'AndroidHttpError';
+      err.code = 'refused';
+      reject(err);
+      return;
+    }
+    const pieces = splitParts(text, HTTP_PART);
+    send({ type: 'http-request', id, url, headers, parts: pieces.length, length: text.length, timeoutMs });
+    for (let i = 0; i < pieces.length; i++) {
+      if (!pendingHttp.has(id)) return; // intussen afgebroken
+      send({ type: 'http-body', id, i, part: pieces[i] });
+    }
+    send({ type: 'http-end', id });
   });
+}
+
+/** fix-10: knipt tekst in stukken van max. `size` tekens, nooit tussen de twee helften van een surrogaatpaar. */
+export function splitParts(text, size) {
+  const out = [];
+  let i = 0;
+  while (i < text.length) {
+    let end = Math.min(text.length, i + size);
+    if (end < text.length) {
+      const c = text.charCodeAt(end - 1);
+      if (c >= 0xd800 && c <= 0xdbff && end - 1 > i) end--; // hoge helft niet afsplitsen
+    }
+    out.push(text.slice(i, end));
+    i = end;
+  }
+  return out;
 }
 
 /** Deelt platte tekst via het Android-deelmenu. */

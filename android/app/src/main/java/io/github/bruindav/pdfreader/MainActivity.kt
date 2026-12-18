@@ -16,6 +16,9 @@
 //        headers, geen redirects, time-outs, begrensde grootte; sleutel/tekst/antwoord worden nooit gelogd.
 //        Reden: api.mistral.ai staat browserverzoeken (CORS) niet aantoonbaar toe. Plus 'share-text' (samenvatting
 //        delen via het Android-deelmenu). 'hello' meldt http:true zodat de web-app weet dat dit kan.
+// fix-10: AI-verzoeken met afbeeldingen: AI_MAX_REQUEST 30 M tekens, body mag in stukken komen ('http-request'
+//        met parts/length, dan 'http-body' per stuk en 'http-end'; hello meldt httpChunks:true). Max. 2 verzoeken
+//        tegelijk in opbouw, stukken in volgorde, totaal exact gelijk aan length. Time-out max. 5 minuten.
 // PdfReader voor Android: een WebView-schil rond de web-app op https://bruindav.github.io/PdfReader/.
 // - Verschijnt in "Openen met" en "Delen" voor PDF's en kan standaard-PDF-app worden.
 // - Geeft de bytes van het gekozen bestand door aan de web-app via een berichtenbrug
@@ -111,10 +114,13 @@ class MainActivity : ComponentActivity() {
             "https://api.anthropic.com/v1/messages",
         )
         val AI_HEADERS = setOf("content-type", "accept", "authorization", "x-api-key", "anthropic-version")
-        const val AI_MAX_REQUEST = 2 * 1024 * 1024 // tekens
+        const val AI_MAX_REQUEST = 30 * 1024 * 1024 // tekens (fix-10: was 2 M; afbeeldingen als base64)
+        const val AI_MAX_PART = 512 * 1024 // fix-10: max. tekens per stuk
+        const val AI_MAX_PARTS = 512 // fix-10
+        const val AI_MAX_PENDING = 2 // fix-10: verzoeken tegelijk in opbouw
         const val AI_MAX_RESPONSE = 1024 * 1024 // bytes
         const val AI_CONNECT_TIMEOUT = 15_000
-        const val AI_MAX_TIMEOUT = 180_000
+        const val AI_MAX_TIMEOUT = 300_000 // fix-10: was 180 s; verzoeken met afbeeldingen duren langer
     }
 
     /** Een PDF die de web-app naar ons stuurt om op te slaan of te delen. */
@@ -140,6 +146,20 @@ class MainActivity : ComponentActivity() {
     private val io: ExecutorService = Executors.newSingleThreadExecutor()
     private val net: ExecutorService = Executors.newFixedThreadPool(2) // fix-7: AI-verzoeken
     private val httpCalls = ConcurrentHashMap<Int, Future<*>>() // fix-7
+
+    /** fix-10: AI-verzoek waarvan de body nog in stukken binnenkomt (alleen op de hoofdthread gebruikt). */
+    private class HttpUpload(
+        val url: String,
+        val headers: Map<String, String>,
+        val timeout: Int,
+        val parts: Int,
+        val length: Int,
+        val proxy: JavaScriptReplyProxy,
+    ) {
+        val body = StringBuilder()
+        var next = 0
+    }
+    private val httpUploads = HashMap<Int, HttpUpload>() // fix-10
     private val mainHandler = Handler(Looper.getMainLooper())
     private val fileIds = AtomicInteger(1)
 
@@ -247,6 +267,7 @@ class MainActivity : ComponentActivity() {
         upload = null
         io.shutdown()
         httpCalls.values.forEach { it.cancel(true) } // fix-7
+        httpUploads.clear() // fix-10
         net.shutdownNow()
         if (::webView.isInitialized) {
             (webView.parent as? ViewGroup)?.removeView(webView)
@@ -639,7 +660,8 @@ class MainActivity : ComponentActivity() {
             "ready" -> {
                 replyProxy = proxy
                 abortUpload()
-                postJson(proxy, JSONObject().put("type", "hello").put("v", 1).put("binary", binarySupported).put("http", true))
+                httpUploads.clear() // fix-10: half ontvangen verzoeken van een vorige pagina vervallen
+                postJson(proxy, JSONObject().put("type", "hello").put("v", 1).put("binary", binarySupported).put("http", true).put("httpChunks", true))
                 flushResults()
                 flushPending()
             }
@@ -665,27 +687,35 @@ class MainActivity : ComponentActivity() {
                 if (msg.optInt("id", -1) == up.id) abortUpload()
             }
             "http-request" -> onHttpRequest(msg, proxy) // fix-7
-            "http-abort" -> httpCalls.remove(msg.optInt("id", -1))?.cancel(true) // fix-7
+            "http-body" -> onHttpBody(msg) // fix-10
+            "http-end" -> onHttpEnd(msg) // fix-10
+            "http-abort" -> { // fix-7; fix-10: ook een verzoek in opbouw
+                val hid = msg.optInt("id", -1)
+                httpUploads.remove(hid)
+                httpCalls.remove(hid)?.cancel(true)
+            }
             "share-text" -> onShareText(msg) // fix-7
         }
     }
 
     // ---------------------------------------------------------------- fix-7: AI-verzoeken en tekst delen
 
+    private fun httpReply(id: Int, proxy: JavaScriptReplyProxy, obj: JSONObject) = mainHandler.post {
+        httpCalls.remove(id)
+        try { if (!isDestroyed) postJson(proxy, obj.put("id", id)) } catch (e: Exception) { /* pagina weg */ }
+    }
+
+    private fun httpFail(id: Int, proxy: JavaScriptReplyProxy, code: String) =
+        httpReply(id, proxy, JSONObject().put("type", "http-error").put("code", code))
+
     private fun onHttpRequest(msg: JSONObject, proxy: JavaScriptReplyProxy) {
         val id = msg.optInt("id", -1)
         if (id < 0) return
-        fun reply(obj: JSONObject) = mainHandler.post {
-            httpCalls.remove(id)
-            try { if (!isDestroyed) postJson(proxy, obj.put("id", id)) } catch (e: Exception) { /* pagina weg */ }
-        }
-        fun fail(code: String) = reply(JSONObject().put("type", "http-error").put("code", code))
+        fun fail(code: String) = httpFail(id, proxy, code)
 
         val url = msg.optString("url")
-        val body = msg.optString("body")
         val headers = msg.optJSONObject("headers")
         if (url !in AI_URLS || headers == null) { fail("refused"); return }
-        if (body.isEmpty() || body.length > AI_MAX_REQUEST) { fail("refused"); return }
         val hdrs = mutableMapOf<String, String>()
         for (k in headers.keys()) {
             val name = k.lowercase()
@@ -697,6 +727,47 @@ class MainActivity : ComponentActivity() {
         }
         val timeout = msg.optInt("timeoutMs", 120_000).coerceIn(5_000, AI_MAX_TIMEOUT)
 
+        // fix-10: body in stukken
+        if (msg.has("parts")) {
+            val parts = msg.optInt("parts", 0)
+            val length = msg.optInt("length", 0)
+            if (parts < 1 || parts > AI_MAX_PARTS || length < 1 || length > AI_MAX_REQUEST) { fail("refused"); return }
+            if (httpUploads.size >= AI_MAX_PENDING || httpUploads.containsKey(id) || httpCalls.containsKey(id)) { fail("busy"); return }
+            httpUploads[id] = HttpUpload(url, hdrs, timeout, parts, length, proxy)
+            return
+        }
+        val body = msg.optString("body")
+        if (body.isEmpty() || body.length > AI_MAX_REQUEST) { fail("refused"); return }
+        startHttp(id, proxy, url, hdrs, timeout, body)
+    }
+
+    /** fix-10: één stuk van de body; stukken moeten in volgorde komen en het totaal mag length niet overschrijden. */
+    private fun onHttpBody(msg: JSONObject) {
+        val id = msg.optInt("id", -1)
+        val up = httpUploads[id] ?: return
+        val part = msg.optString("part")
+        if (msg.optInt("i", -1) != up.next || part.isEmpty() || part.length > AI_MAX_PART ||
+            up.body.length + part.length > up.length) {
+            httpUploads.remove(id)
+            httpFail(id, up.proxy, "refused")
+            return
+        }
+        up.body.append(part)
+        up.next++
+    }
+
+    private fun onHttpEnd(msg: JSONObject) {
+        val id = msg.optInt("id", -1)
+        val up = httpUploads.remove(id) ?: return
+        if (up.next != up.parts || up.body.length != up.length) { httpFail(id, up.proxy, "refused"); return }
+        val body = up.body.toString()
+        up.body.setLength(0)
+        startHttp(id, up.proxy, up.url, up.headers, up.timeout, body)
+    }
+
+    private fun startHttp(id: Int, proxy: JavaScriptReplyProxy, url: String, hdrs: Map<String, String>, timeout: Int, body: String) {
+        fun reply(obj: JSONObject) = httpReply(id, proxy, obj)
+        fun fail(code: String) = httpFail(id, proxy, code)
         httpCalls[id] = net.submit(Runnable {
             var conn: HttpsURLConnection? = null
             try {

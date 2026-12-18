@@ -1,4 +1,5 @@
 // fix-7
+// fix-10: AI-samenvatting bewaart ook hoeveel afbeeldingen zijn meegestuurd (images; nooit de afbeeldingen zelf)
 // Module "summary-store": bewaarde samenvattingen per document in IndexedDB (eigen database "pdfreader-summary").
 // Sleutel = dezelfde docKey als aantekeningen/recent (fp0|fp1). Record:
 //   {key, updatedAt, local:{version, createdAt, result} | null, ai:{provider, model, createdAt, result} | null}
@@ -64,6 +65,7 @@ function clean(r) {
       model: String(r.ai.model || '').slice(0, 60),
       createdAt: Number(r.ai.createdAt) || 0,
       text: r.ai.text.slice(0, 100000),
+      images: Number.isInteger(r.ai.images) && r.ai.images > 0 ? Math.min(r.ai.images, 100) : 0, // fix-10
     } : null;
   return { key: r.key, updatedAt: Number(r.updatedAt) || 0, local, ai };
 }

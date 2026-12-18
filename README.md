@@ -5,6 +5,7 @@
 <!-- fix-6 -->
 <!-- fix-7 -->
 <!-- fix-8 -->
+<!-- fix-10 -->
 # PdfReader
 
 Een rustige, reclamevrije PDF-lezer die in de browser draait: **https://bruindav.github.io/PdfReader/**
@@ -18,7 +19,7 @@ Een rustige, reclamevrije PDF-lezer die in de browser draait: **https://bruindav
 - **Aantekenen** (fix-2): pen, lijn, ovaal, rechthoek en tekst, in 8 vaste kleuren of een eigen kleur, 3 lijndiktes en 3 tekstgroottes. Selecteren, verplaatsen, formaat wijzigen, verwijderen, ongedaan maken/opnieuw. Op de telefoon teken je met 1 vinger en scroll/zoom je met 2 vingers.
 - **Help, Privacy en Disclaimer** (fix-5): [help.html](https://bruindav.github.io/PdfReader/help.html), [privacy.html](https://bruindav.github.io/PdfReader/privacy.html) en [disclaimer.html](https://bruindav.github.io/PdfReader/disclaimer.html). In de app bereikbaar via het ⋮-menu rechtsboven (Help / Privacy / Disclaimer / Over) en via Help op het startscherm. Ze openen in een venster boven de app, zodat een open PDF open blijft; de terugknop (ook in de Android-app) sluit het venster. Werken offline.
 - **Recent geopend** (fix-6): de laatste 6 geopende PDF's staan op het startscherm (miniatuur, naam, datum, aantal pagina's) en via ⋮ → *Recent geopend* als er al een document open is. PdfReader bewaart een **kopie van het bestand alleen op dit toestel**, zodat ook PDF's uit een bank-app (waarvan de leesrechten verlopen) later weer opengaan, ook offline en in de Android-app. Per document *Uit lijst verwijderen*, *Lijst wissen*, en schakelaar *Recente documenten onthouden* (standaard aan; uitzetten wist de lijst). Bij PDF's met wachtwoord wordt alleen het versleutelde origineel bewaard (geen miniatuur, nooit het wachtwoord). Aantekeningen komen bij heropenen terug.
-- **Samenvatting** (fix-7): knop bovenin (of ⋮ → *Samenvatting*, sneltoets S). Tabblad *Op je toestel*: zonder AI en zonder netwerk – documenttype, kerngegevens (datums, bedragen, IBAN gemaskeerd, kenmerken), kopjes en belangrijkste zinnen, elk met paginasprong; bewaard per document. Tabblad *AI* (optioneel): **Mistral** (standaard, gratis plan "Free") of **Claude** (Anthropic, betaald), met eigen API-sleutel (⋮ → *AI-instellingen*) en toestemming per document.
+- **Samenvatting** (fix-7): knop bovenin (of ⋮ → *Samenvatting*, sneltoets S). Tabblad *Op je toestel*: zonder AI en zonder netwerk – documenttype, kerngegevens (datums, bedragen, IBAN gemaskeerd, kenmerken), kopjes en belangrijkste zinnen, elk met paginasprong; bewaard per document. Tabblad *AI* (optioneel): **Mistral** (standaard, gratis plan "Free") of **Claude** (Anthropic, betaald), met eigen API-sleutel (⋮ → *AI-instellingen*) en toestemming per document. Vanaf fix-10 leest de AI ook **afbeeldingen** (grafieken, foto's, tabellen als plaatje, scans): vinkje *Afbeeldingen meesturen* in de toestemming (standaard aan); scans zonder tekst krijgen zo toch een AI-samenvatting.
 - Aantekeningen worden automatisch op je toestel bewaard (per document, in IndexedDB; geen PDF-inhoud) en komen terug als je dezelfde PDF opnieuw opent.
 - Opslaan **met aantekeningen** (echte PDF-annotaties, zichtbaar in elke PDF-app, optioneel vastgezet in de pagina) of het **origineel** (byte-voor-byte ongewijzigd). Werkt ook bij beveiligde PDF's zoals bankafschriften.
 
@@ -133,6 +134,17 @@ Na het maken wordt het resultaat altijd met pdf.js opnieuw geopend ter controle;
 - Toestemming per document en per verzending (titel "Ben je akkoord dat AI een samenvatting maakt?", Annuleren heeft de focus), met omvang en kostenindicatie (Mistral: gratis binnen de limieten; Claude: schatting op basis van de prijzen in `ai-client.js`). IBAN's en lange nummers worden standaard gemaskeerd vóór verzenden.
 - De service worker handelt externe verzoeken nooit af: AI-verzoeken en -antwoorden worden niet gecachet.
 - Testhaken: alle AI-verkeer via `js/ai-client.js` (Playwright `page.route('https://api.mistral.ai/**')` / `('https://api.anthropic.com/**')`); `window.pdfReader.summary` (`open()`, `close()`, `openSettings()`, `state`).
+
+### Afbeeldingen in de AI-samenvatting (fix-10)
+
+- `js/page-images.js`: detectie via `page.getOperatorList()` – per pagina het bedekte oppervlak door `paintImageXObject`, `paintInlineImageXObject`, `paintImageMaskXObject` (en de Repeat/Group-varianten), met de matrix uit `save`/`restore`/`transform`/form-XObjects (determinant). Afbeeldingen < 1% van de pagina (logo's, iconen) tellen niet; relevant bij ≥ 5% bedekking, of ≥ 2% op een pagina met < 50 tekens (scan). Annuleerbaar, in de bestaande voortgang ("Pagina i van n bekeken"); eenmalig per document (alleen metadata in het geheugen).
+- Rendering pas vlak vóór elk verzoek: JPEG, lange zijde 1500 px, kwaliteit 0,75 (te groot → lagere kwaliteit/kleiner, max. 1,5 M tekens per data-URL), `OffscreenCanvas` waar mogelijk. Data-URL's alleen in het geheugen; nooit gecachet of bewaard. Bewaard wordt alleen `ai.images` (aantal) → badge "inclusief N afbeeldingen".
+- Limieten: max. **8 afbeeldingen per verzoek**, **24 per document** (pagina's met het grootste afbeeldingsoppervlak, scans eerst). Afbeeldingen gaan mee met het deel (map-reduce) van hun pagina; meer dan 8 in één deel → extra verzoek met alleen afbeeldingen. Time-out met afbeeldingen 240 s.
+- Verzoek: Mistral `content: [{type:'text'}, {type:'text', text:'[Afbeelding van pagina N]'}, {type:'image_url', image_url:'data:image/jpeg;base64,…'}]`; Claude `{type:'image', source:{type:'base64', media_type:'image/jpeg', data}}`. Systeemprompt: neem informatie uit afbeeldingen mee waar relevant, met (p. N); verzin niets wat niet leesbaar is.
+- Kosten: Mistral ≈ (b×h)/784 tokens per beeld (max. ≈ 3025), Claude ⌈b/28⌉×⌈h/28⌉ (≈ 2.050 voor een A4-pagina van 1061×1500).
+- Limieten van de aanbieders (dec. 2026): Mistral max. 20 MB per afbeelding, tot 1540×1540 px zonder verkleinen (docs.mistral.ai/capabilities/vision, /resources/known-limitations); Anthropic 100 (200k-context) of 600 afbeeldingen per verzoek, 10 MB per afbeelding, 8000×8000 px (boven 20 beelden strenger), verzoek max. 128 MB (platform.claude.com/docs/en/build-with-claude/vision). PdfReader blijft daar ruim onder.
+- Android (APK fix-10): `AI_MAX_REQUEST` 30 M tekens, body in stukken van 256 K tekens (`http-request` met `parts`/`length`, `http-body`, `http-end`; `hello.httpChunks`), max. 2 verzoeken tegelijk in opbouw, time-out max. 300 s. Oudere APK's (≤ 2 M tekens): melding "Werk de app bij" (`app-old`).
+- Model zonder beeldondersteuning: vinkje uitgeschakeld met uitleg (`supportsImages` in `ai-client.js`).
 
 ### Schermindeling op telefoons (fix-5)
 
