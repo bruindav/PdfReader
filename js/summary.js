@@ -838,7 +838,8 @@ export function initSummary(deps) {
     warned = false;
     const key = await getKey(provider);
     const remembered = key ? await isRemembered(provider) : false;
-    $('ai-onthoud').checked = remembered;
+    // fix-9: standaard onthouden (versleuteld); alleen uit als de gebruiker dat eerder zo koos
+    $('ai-onthoud').checked = key ? remembered : true;
     $('ai-sleutel-status').textContent = key
       ? `Sleutel ingesteld (•••• ${keyTail(key)}), ${remembered ? 'onthouden op dit toestel (versleuteld)' : 'alleen deze sessie'}.`
       : 'Nog geen sleutel ingesteld.';
