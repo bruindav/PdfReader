@@ -6,12 +6,14 @@
 //        gecachete pagina krijgen die pagina (voorheen kreeg elke navigatie index.html).
 // fix-6: js/recent.js en js/recent-store.js (Recent geopend) in de precache.
 // fix-9: VERSION fix-9.
+// fix-10: VERSION fix-10; js/page-images.js (afbeeldingen voor de AI-samenvatting) in de precache. Gerenderde
+//         afbeeldingen zijn data-URL's in het geheugen en komen nooit in een cache.
 // fix-8: VERSION fix-8 (help: sectie Android-app).
 // fix-7: samenvatting-modules (incl. worker) in de precache. AI-verzoeken (api.mistral.ai, api.anthropic.com) zijn
 //        extern en worden door deze service worker NOOIT afgehandeld of gecachet (zie fetch-handler).
 // PdfReader service worker: offline app-shell + ontvangst van gedeelde PDF's (share_target).
 // Verhoog VERSION bij elke release, zodat gebruikers de melding "Nieuwe versie beschikbaar" krijgen.
-const VERSION = 'fix-9';
+const VERSION = 'fix-10';
 const SHELL_CACHE = `pdfreader-shell-${VERSION}`;
 const RUNTIME_CACHE = `pdfreader-runtime-${VERSION}`;
 const SHARE_CACHE = 'pdfreader-share';
@@ -55,6 +57,7 @@ const SHELL = [
   'js/summary-store.js',
   'js/ai-key.js',
   'js/ai-client.js',
+  'js/page-images.js',
   `${PDFJS}LICENSE`,
   'vendor/pdf-lib/LICENSE-pdf-lib.md',
   'vendor/fonts/OFL.txt',

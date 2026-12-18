@@ -1,5 +1,8 @@
 // fix-7
 // fix-9: keuze per soort gevoelige gegevens in de AI-toestemming
+// fix-10: afbeeldingen (grafieken, foto's, scans) zoeken en – met vinkje "Afbeeldingen meesturen", standaard aan –
+//         als JPEG van de pagina meesturen; scans zonder tekst krijgen een AI-samenvatting op basis van de beelden.
+//         Afbeeldingen alleen in het geheugen tijdens het verzoek; nooit bewaard (alleen het aantal).
 // Samenvatting van het geopende document: paneel (mobiel volledig scherm, desktop zijpaneel), tabbladen
 // "Op je toestel" (lokaal, Web Worker, geen netwerk) en "AI" (Mistral of Claude, alleen met eigen sleutel en
 // toestemming per document), toestemmingsdialoog, AI-instellingen, kopiëren/delen en bewaren per document.
@@ -14,7 +17,9 @@ import {
 } from './ai-key.js';
 import {
   AiError, pagesToBlocks, detectSensitive, SENSITIVE_KINDS, planChunks, requestCount, estimate, summarizeWithAi, testKey, MAX_CHUNKS,
+  supportsImages, selectImagePages, planWithImages, MAX_IMAGES_PER_DOC,
 } from './ai-client.js';
+import { detectImages, renderPageJpeg } from './page-images.js';
 import { isAndroidApp, androidShareText } from './android-bridge.js';
 
 const $ = (id) => document.getElementById(id);
@@ -29,6 +34,8 @@ const fmtDate = (ts) => {
 };
 const nl = (n) => Number(n).toLocaleString('nl-NL');
 const paginas = (n) => (n === 1 ? '1 pagina' : `${nl(n)} pagina's`);
+const afbeeldingen = (n) => (n === 1 ? '1 afbeelding' : `${nl(n)} afbeeldingen`); // fix-10
+const textCharsOf = (p) => p.lines.reduce((a, l) => a + String(l.t || '').trim().length, 0); // fix-10
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -87,6 +94,8 @@ export function initSummary(deps) {
   let returnScroll = 0;
   let terugTimer = 0;
   let pushedState = false;
+  let imgInfo = null; // fix-10: [{page, coverage, scan, w, h}] relevante pagina's (alleen metadata, in het geheugen)
+  let scanHint = false; // fix-10: geen tekst, maar wel afbeeldingen (snelle controle van de eerste pagina's)
 
   const canShare = () => (isAndroidApp() ? true : typeof navigator.share === 'function');
 
@@ -325,9 +334,25 @@ export function initSummary(deps) {
       }, myJob), cancelled]);
       if (my !== seq || myJob.cancelled) return;
       if (!hasReadableText(pages, viewer.pageCount)) {
+        // fix-10: scan? Snel de eerste pagina's op afbeeldingen controleren (voor de AI-kaart).
+        ui.sub.textContent = 'Afbeeldingen zoeken…';
+        ui.prog.removeAttribute('value');
+        try {
+          const found = await detectImages(viewer.pdf, {
+            maxPages: 5,
+            textChars: (n) => { const pg = pages[n - 1]; return pg ? textCharsOf(pg) : 0; },
+            isCancelled: () => my !== seq || myJob.cancelled,
+          });
+          if (my !== seq || myJob.cancelled) return;
+          scanHint = found.length > 0;
+        } catch {
+          if (my !== seq || myJob.cancelled) return;
+          scanHint = false;
+        }
         busy.lokaal = false;
         local = null;
         renderNoText();
+        if (tab === 'ai') renderAi();
         return;
       }
       ui.sub.textContent = 'Belangrijkste punten zoeken…';
@@ -392,6 +417,13 @@ export function initSummary(deps) {
     h.append(icon('i-info'), document.createTextNode('Geen tekst gevonden'));
     box.append(h);
     box.append(el('p', null, 'Dit document bevat geen leesbare tekst (waarschijnlijk een scan). Samenvatten is niet mogelijk; tekstherkenning (OCR) zit niet in deze app.'));
+    if (scanHint) {
+      // fix-10: AI kan de afbeeldingen van de pagina's wel lezen
+      box.append(el('p', null, 'Een AI-samenvatting op basis van de afbeeldingen van de pagina\'s is wel mogelijk.'));
+      const naar = button('Naar AI-samenvatting', 'knop knop-primair', () => selectTab('ai'));
+      naar.id = 'sv-naar-ai';
+      box.append(naar);
+    }
     box.append(button('Terug naar document', 'knop', () => close()));
     panLokaal.append(box);
     updateActions();
@@ -554,7 +586,9 @@ export function initSummary(deps) {
       case 'cors': return { title: 'Mistral niet bereikbaar', text: 'Controleer je internetverbinding en probeer het opnieuw. Werkt het daarna nog niet: Mistral staat verzoeken rechtstreeks vanuit een webbrowser waarschijnlijk niet toe. Gebruik dan de PdfReader-app voor Android, of kies Claude in de AI-instellingen.', key: true };
       case 'blocked': return { title: 'Verbinding geblokkeerd', text: 'Verbinding geblokkeerd door de beveiligingsinstellingen van de app.' };
       case 'cancelled': return { title: 'Geannuleerd', text: 'De AI-samenvatting is geannuleerd. Er is niets bewaard.' };
-      case 'timeout': return { title: 'Duurde te lang', text: 'Er kwam geen antwoord binnen 2 minuten. Probeer het opnieuw.', retry: true };
+      case 'timeout': return { title: 'Duurde te lang', text: `Er kwam geen antwoord binnen ${e instanceof AiError && e.minutes ? e.minutes : 2} minuten. Probeer het opnieuw.`, retry: true };
+      // fix-10
+      case 'image': return { title: 'Afbeelding voorbereiden mislukt', text: 'Een afbeelding van een pagina kon niet worden gemaakt. Probeer het opnieuw, of zet "Afbeeldingen meesturen" uit.', retry: true };
       case 'bad-response': return { title: 'Onverwacht antwoord', text: `Onverwacht antwoord van ${naam}. Probeer het opnieuw.`, retry: true };
       default: return { title: 'Er ging iets mis', text: `Er ging iets mis bij ${naam}${status}. Probeer het later opnieuw.`, retry: true };
     }
@@ -634,18 +668,44 @@ export function initSummary(deps) {
     panAi.replaceChildren();
     if (ai) {
       const naam = PROVIDERS[ai.provider] ? PROVIDERS[ai.provider].name : 'AI';
-      panAi.append(badge('ai', `Gemaakt door ${naam} (AI)`, 'AI kan fouten maken – controleer belangrijke zaken in het document.',
-        `${modelLabel(ai.provider, ai.model)} · ${fmtDate(ai.createdAt)}`));
+      const bdg = badge('ai', `Gemaakt door ${naam} (AI)`, 'AI kan fouten maken – controleer belangrijke zaken in het document.',
+        `${modelLabel(ai.provider, ai.model)} · ${fmtDate(ai.createdAt)}`);
+      if (ai.images > 0) { // fix-10
+        const im = el('p', 'sv-badge-meta', `inclusief ${afbeeldingen(ai.images)}`);
+        im.id = 'sv-ai-beelden';
+        bdg.append(im);
+      }
+      panAi.append(bdg);
       const body = el('div', 'sv-ai-tekst');
       body.id = 'sv-ai-resultaat';
       renderAiText(body, ai.text);
       panAi.append(body);
+    } else if (panLokaal.querySelector('[data-melding="geen-tekst"]') && scanHint) {
+      // fix-10: scan zonder tekst maar met afbeeldingen – AI-kaart met uitleg
+      const { provider, model } = getSettings();
+      const naam = PROVIDERS[provider].name;
+      const kaart = el('div', 'sv-ai-kaart');
+      const kt = el('p', 'sv-ai-kaart-titel');
+      kt.append(icon('i-ster'), document.createTextNode(`Samenvatting door ${naam} (AI)`));
+      kaart.append(kt);
+      const uitleg = el('p', 'sv-ai-scan-uitleg', 'Dit document heeft geen leesbare tekst (waarschijnlijk een scan). De AI-samenvatting wordt gemaakt op basis van de afbeeldingen van de pagina\'s.');
+      uitleg.id = 'sv-ai-scan-uitleg';
+      kaart.append(uitleg);
+      kaart.append(el('p', null, supportsImages(provider, model)
+        ? `Optioneel. De afbeeldingen worden alleen na jouw toestemming naar ${PROVIDERS[provider].company} gestuurd. Model: ${modelLabel(provider, model)}.`
+        : `Het gekozen model (${modelLabel(provider, model)}) kan geen afbeeldingen lezen. Kies een ander model in de AI-instellingen.`));
+      const maak = button('Maak AI-samenvatting', 'knop knop-primair', () => startAi());
+      maak.id = 'sv-maak-ai-2';
+      const inst = button('AI-instellingen', 'link', () => openSettings());
+      inst.id = 'sv-ai-instellingen';
+      kaart.append(maak, inst);
+      panAi.append(kaart);
     } else if (panLokaal.querySelector('[data-melding="geen-tekst"]')) {
-      // fix-7: scan zonder tekst – geen AI-knop tonen
+      // fix-7: scan zonder tekst – geen AI-knop tonen (fix-10: alleen als er ook geen afbeeldingen zijn)
       const box = el('div', 'sv-melding');
       box.setAttribute('role', 'status');
       box.dataset.melding = 'geen-tekst-ai';
-      box.append(el('p', 'sv-melding-titel', 'Geen tekst gevonden'), el('p', null, 'Dit document bevat geen leesbare tekst (waarschijnlijk een scan). Een AI-samenvatting is niet mogelijk.'));
+      box.append(el('p', 'sv-melding-titel', 'Geen tekst gevonden'), el('p', null, 'Dit document bevat geen leesbare tekst en geen afbeeldingen die de AI kan lezen. Een AI-samenvatting is niet mogelijk.'));
       panAi.append(box);
     } else {
       const { provider, model } = getSettings();
@@ -691,25 +751,47 @@ export function initSummary(deps) {
       if (my === seq) renderAi();
       return;
     }
+    // fix-10: afbeeldingen zoeken (eenmalig per document; annuleerbaar, in dezelfde voortgang)
+    if (!imgInfo) {
+      ui.sub.textContent = 'Afbeeldingen zoeken…';
+      ui.prog.value = 0;
+      panAi.querySelector('.sv-laden-titel').textContent = 'Afbeeldingen zoeken…';
+      try {
+        const found = await detectImages(viewer.pdf, {
+          textChars: (n) => { const pg = pages[n - 1]; return pg && pg.page === n ? textCharsOf(pg) : 0; },
+          onPage: (n, total) => { ui.prog.value = Math.round((n / total) * 100); ui.sub.textContent = `Pagina ${n} van ${total} bekeken`; },
+          isCancelled: () => my !== seq || readJob.cancelled,
+        });
+        if (my !== seq || readJob.cancelled) throw new Error('geannuleerd');
+        imgInfo = found;
+      } catch {
+        busy.ai = false;
+        if (my === seq) renderAi();
+        return;
+      }
+    }
     busy.ai = false;
     if (my !== seq) return;
-    if (!hasReadableText(pages, viewer.pageCount)) {
+    const hasText = hasReadableText(pages, viewer.pageCount);
+    if (!hasText && !imgInfo.length) {
       panAi.replaceChildren();
       const box = el('div', 'sv-melding');
       box.setAttribute('role', 'alert');
-      box.append(el('p', 'sv-melding-titel', 'Geen tekst gevonden'), el('p', null, 'Dit document bevat geen leesbare tekst (waarschijnlijk een scan). Een AI-samenvatting is niet mogelijk.'));
+      box.append(el('p', 'sv-melding-titel', 'Geen tekst gevonden'), el('p', null, 'Dit document bevat geen leesbare tekst en geen afbeeldingen die de AI kan lezen. Een AI-samenvatting is niet mogelijk.'));
       panAi.append(box);
       updateActions();
       return;
     }
 
     panAi.replaceChildren(el('p', 'hulp', 'Wachten op je toestemming…'));
-    const consent = await askConsent({ provider, model, pages });
+    const consent = await askConsent({ provider, model, pages, hasText, images: imgInfo });
     if (my !== seq) return;
     if (!consent) { renderAi(); return; }
 
-    const plan = planChunks(pagesToBlocks(pages, { mask: consent.mask }));
+    const base = planChunks(hasText ? pagesToBlocks(pages, { mask: consent.mask }) : []);
+    const plan = consent.images ? planWithImages(base, selectImagePages(imgInfo, MAX_IMAGES_PER_DOC)) : base;
     if (plan.chunks.length > MAX_CHUNKS) { renderAiError(new AiError('too-big-doc'), provider); return; }
+    const nImages = plan.imageCount || 0;
 
     busy.ai = true;
     aiCtrl = new AbortController();
@@ -721,12 +803,22 @@ export function initSummary(deps) {
     say(`${naam} maakt een samenvatting…`);
     updateActions();
     try {
+      const pdf = viewer.pdf;
       const out = await summarizeWithAi({
         provider, model, key, plan, signal: aiCtrl.signal,
-        onStep: (i, total) => { if (total > 1) { prog.sub.textContent = `Deel ${i} van ${total}`; prog.prog.value = Math.round(((i - 1) / total) * 100); } },
+        onStep: (i, total) => {
+          if (total > 1) { prog.sub.textContent = `Deel ${i} van ${total}`; prog.prog.value = Math.round(((i - 1) / total) * 100); }
+          else prog.sub.textContent = nImages ? 'Dit duurt meestal 20 tot 60 seconden.' : 'Dit duurt meestal 10 tot 30 seconden.';
+        },
+        // fix-10: pagina pas vlak vóór het verzoek renderen; data-URL alleen in het geheugen
+        onImage: (i, total) => { prog.sub.textContent = `Afbeelding ${i} van ${total} voorbereiden`; },
+        getImage: async (page) => {
+          if (my !== seq || viewer.pdf !== pdf) throw new Error('ander document');
+          return (await renderPageJpeg(pdf, page)).url;
+        },
       });
       if (my !== seq) return;
-      ai = { provider, model, createdAt: Date.now(), text: out };
+      ai = { provider, model, createdAt: Date.now(), text: out, images: nImages };
       busy.ai = false;
       const d = getDoc();
       if (d && d.key && !d.locked) await putSummary(d.key, 'ai', ai);
@@ -746,11 +838,11 @@ export function initSummary(deps) {
 
   // ---------------------------------------------------------------- toestemming
 
-  function askConsent({ provider, model, pages }) {
+  function askConsent({ provider, model, pages, hasText = true, images = [] }) {
     return new Promise((resolve) => {
       const dlg = $('dlg-ai-toestemming');
       // fix-9: per gevonden soort een vinkje (standaard aan) om te verbergen
-      const counts = detectSensitive(pagesToBlocks(pages, { mask: false }).map((b) => b.text).join('\n'));
+      const counts = hasText ? detectSensitive(pagesToBlocks(pages, { mask: false }).map((b) => b.text).join('\n')) : {};
       const lijst = $('ai-tm-verberg-lijst');
       lijst.replaceChildren();
       const boxes = {};
@@ -766,41 +858,81 @@ export function initSummary(deps) {
         boxes[k.key] = cb;
       }
       $('ai-tm-verberg-geen').hidden = Object.keys(boxes).length > 0;
+      $('ai-tm-verberg').hidden = !hasText; // fix-10: scan zonder tekst: niets te verbergen
       const maskOpts = () => ({ iban: boxes.iban ? boxes.iban.checked : true, klant: boxes.klant ? boxes.klant.checked : true, adres: boxes.adres ? boxes.adres.checked : true });
+
+      // fix-10: afbeeldingen meesturen (standaard aan), alleen als er relevante afbeeldingen zijn
+      const vision = supportsImages(provider, model);
+      const nFound = images.length;
+      const chosen = selectImagePages(images, MAX_IMAGES_PER_DOC);
+      const vink = $('ai-tm-beelden-vink');
+      $('ai-tm-beelden').hidden = nFound === 0;
+      vink.checked = nFound > 0 && vision;
+      vink.disabled = !vision;
+      $('ai-tm-beelden-telling').textContent = `${nFound === 1 ? '1 pagina' : `${nl(nFound)} pagina's`} met afbeeldingen`;
+      const lim = $('ai-tm-beelden-limiet');
+      lim.hidden = nFound <= MAX_IMAGES_PER_DOC;
+      lim.textContent = nFound > MAX_IMAGES_PER_DOC
+        ? `Er gaan ${MAX_IMAGES_PER_DOC} afbeeldingen mee: de pagina's met de grootste afbeeldingen. De andere ${nl(nFound - MAX_IMAGES_PER_DOC)} gaan niet mee.`
+        : '';
+      const mdl = $('ai-tm-beelden-model');
+      mdl.hidden = vision;
+      mdl.textContent = vision ? '' : `Het gekozen model (${modelLabel(provider, model)}) kan geen afbeeldingen lezen. Kies een ander model in de AI-instellingen om afbeeldingen mee te sturen.`;
+      const withImages = () => nFound > 0 && vision && vink.checked;
+
       const fill = () => {
-        const plan = planChunks(pagesToBlocks(pages, { mask: maskOpts() }));
+        const base = planChunks(hasText ? pagesToBlocks(pages, { mask: maskOpts() }) : []);
+        const plan = withImages() ? planWithImages(base, chosen) : base;
+        const nImg = plan.imageCount || 0;
         const nPages = pages.filter((p) => p.lines.length).length;
         const est = estimate(plan, provider, model);
         const wie = provider === 'anthropic' ? 'Anthropic (Claude)' : 'Mistral';
-        $('ai-tm-tekst').textContent = `De tekst van dit document (${paginas(nPages)}, ongeveer ${nl(plan.total)} tekens) wordt naar ${wie} gestuurd om een samenvatting te maken.`;
+        let zin;
+        if (!hasText) zin = `${nImg ? afbeeldingen(nImg) : 'Afbeeldingen'} van ${nImg === 1 ? 'een pagina' : 'pagina\'s'} van dit document (scan) ${nImg === 1 ? 'wordt' : 'worden'} naar ${wie} gestuurd om een samenvatting te maken.`;
+        else if (nImg) zin = `De tekst van dit document (${paginas(nPages)}, ongeveer ${nl(plan.total)} tekens) en ${afbeeldingen(nImg)} van ${nImg === 1 ? 'een pagina' : 'pagina\'s'} worden naar ${wie} gestuurd om een samenvatting te maken.`;
+        else zin = `De tekst van dit document (${paginas(nPages)}, ongeveer ${nl(plan.total)} tekens) wordt naar ${wie} gestuurd om een samenvatting te maken.`;
+        $('ai-tm-tekst').textContent = zin.charAt(0).toUpperCase() + zin.slice(1);
         let kosten;
         if (est.free) kosten = 'Kosten: gratis binnen de limieten van je Mistral-abonnement.';
         else if (est.eur == null) kosten = `Kosten: klein bedrag, afhankelijk van je ${provider === 'anthropic' ? 'Anthropic' : 'Mistral'}-tarief.`;
         else {
           const cent = Math.max(0.01, Math.ceil(est.eur * 100) / 100);
-          kosten = `Geschatte kosten: ca. € ${cent.toFixed(2).replace('.', ',')} (indicatief, ~${nl(est.inTok)} invoertokens), betaald via jouw ${provider === 'anthropic' ? 'Anthropic' : 'Mistral'}-account.`;
+          kosten = `Geschatte kosten: ca. € ${cent.toFixed(2).replace('.', ',')} (indicatief, ~${nl(est.inTok)} invoertokens${nImg ? `, waarvan ~${nl(est.imgTok)} voor afbeeldingen` : ''}), betaald via jouw ${provider === 'anthropic' ? 'Anthropic' : 'Mistral'}-account.`;
         }
         $('ai-tm-kosten').textContent = kosten;
         $('ai-tm-model').textContent = `Model: ${modelLabel(provider, model)}`;
         const extra = $('ai-tm-extra');
         const n = requestCount(plan);
+        const nodig = $('ai-tm-beelden-nodig');
+        nodig.hidden = hasText || nImg > 0;
+        if (!vision && !hasText) nodig.textContent = 'Dit document heeft geen leesbare tekst en het gekozen model kan geen afbeeldingen lezen. Kies een ander model in de AI-instellingen.';
+        else nodig.textContent = 'Dit document heeft geen leesbare tekst. Zet "Afbeeldingen meesturen" aan om een samenvatting te maken.';
         if (plan.chunks.length > MAX_CHUNKS) {
           extra.hidden = false;
           extra.textContent = 'Dit document is te groot voor een AI-samenvatting; gebruik de samenvatting op je toestel.';
           $('ai-tm-akkoord').disabled = true;
+        } else if (!hasText && !nImg) {
+          extra.hidden = true;
+          extra.textContent = '';
+          $('ai-tm-akkoord').disabled = true;
         } else {
           $('ai-tm-akkoord').disabled = false;
           extra.hidden = n === 1;
-          extra.textContent = n > 1 ? `Groot document: de tekst wordt in ${plan.chunks.length} delen verstuurd (${n} verzoeken).` : '';
+          extra.textContent = n > 1
+            ? (plan.parts ? `Groot document: het document wordt in ${plan.parts.length} delen verstuurd (${n} verzoeken).` : `Groot document: de tekst wordt in ${plan.chunks.length} delen verstuurd (${n} verzoeken).`)
+            : '';
         }
         $('ai-tm-training').hidden = provider !== 'mistral';
       };
       fill();
       Object.values(boxes).forEach((b) => { b.onchange = fill; });
+      vink.onchange = fill;
       dlg.returnValue = '';
       dlg.addEventListener('close', () => {
         Object.values(boxes).forEach((b) => { b.onchange = null; });
-        resolve(dlg.returnValue === 'akkoord' ? { mask: maskOpts() } : null);
+        vink.onchange = null;
+        const ok = dlg.returnValue === 'akkoord' && !$('ai-tm-akkoord').disabled;
+        resolve(ok ? { mask: maskOpts(), images: withImages() } : null);
       }, { once: true });
       openDialog(dlg, { focus: $('ai-tm-annuleer') });
     });
@@ -1023,6 +1155,8 @@ export function initSummary(deps) {
     local = null;
     ai = null;
     text = null;
+    imgInfo = null; // fix-10
+    scanHint = false; // fix-10
     panLokaal.replaceChildren();
     panAi.replaceChildren();
     tab = 'lokaal';

@@ -5,6 +5,7 @@
 <!-- fix-6: "Recent geopend" op het startscherm en via het ⋮-menu (dialoog), schakelaar "Recente documenten onthouden" -->
 <!-- fix-8: Mistral-plan heet nu Free -->
 <!-- fix-9: verbergen van rekeningnummers, klantnummers en adressen in de AI-toestemming -->
+<!-- fix-10: vinkje "Afbeeldingen meesturen" (standaard aan) in de AI-toestemming; CSP ongewijzigd (img-src blob: data:) -->
 <!-- fix-7: Samenvatting (kopknop, paneel, toestemmingsdialoog, AI-instellingen); CSP connect-src + api.mistral.ai en api.anthropic.com -->
 <html lang="nl">
 <head>
@@ -444,6 +445,14 @@
       <div id="ai-tm-verberg-lijst"></div>
       <p id="ai-tm-verberg-geen" class="hulp" hidden>Geen rekeningnummers, klantnummers of adressen gevonden.</p>
     </fieldset>
+    <!-- fix-10: afbeeldingen van pagina's meesturen (alleen zichtbaar als er relevante afbeeldingen zijn) -->
+    <div id="ai-tm-beelden" class="ai-tm-beelden" hidden>
+      <label id="ai-tm-beelden-label" class="keuze-optie keuze-los" for="ai-tm-beelden-vink"><input type="checkbox" id="ai-tm-beelden-vink" checked aria-describedby="ai-tm-beelden-hulp ai-tm-beelden-limiet ai-tm-beelden-model"><span>Afbeeldingen meesturen (<span id="ai-tm-beelden-telling"></span>)</span></label>
+      <p id="ai-tm-beelden-hulp" class="hulp">Gegevens in afbeeldingen (zoals rekeningnummers of adressen) kunnen niet verborgen worden.</p>
+      <p id="ai-tm-beelden-limiet" class="hulp" hidden></p>
+      <p id="ai-tm-beelden-model" class="hulp" hidden></p>
+      <p id="ai-tm-beelden-nodig" class="ai-tm-nodig" role="status" hidden>Dit document heeft geen leesbare tekst. Zet "Afbeeldingen meesturen" aan om een samenvatting te maken.</p>
+    </div>
     <div class="knoppen">
       <button type="button" id="ai-tm-annuleer" class="knop">Annuleren</button>
       <button type="button" id="ai-tm-akkoord" class="knop knop-primair">Akkoord</button>

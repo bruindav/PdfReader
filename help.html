@@ -4,6 +4,7 @@
 <!-- fix-7: Samenvatting (op je toestel en met AI: Mistral of Claude) -->
 <!-- fix-8: aparte sectie Android-app (APK) -->
 <!-- fix-9: verbergen per soort gegevens -->
+<!-- fix-10: AI-samenvatting leest ook afbeeldingen (grafieken, foto's, scans) -->
 <html lang="nl">
 <head>
   <meta charset="utf-8">
@@ -140,9 +141,18 @@
       <li><strong>Claude</strong> (Anthropic): betaald per gebruik via je eigen Anthropic-account. Maak een aparte sleutel met een lage bestedingslimiet op console.anthropic.com.</li>
     </ul>
     <p>Elke keer vraagt PdfReader eerst: <em>Ben je akkoord dat AI een samenvatting maakt?</em> Pas na <span class="knopnaam">Akkoord</span> gaat de tekst van het document naar de gekozen aanbieder. Vindt PdfReader rekeningnummers (IBAN), klantnummers of kenmerken, of adressen in het document, dan vraagt hij per soort of die verborgen moeten worden. Standaard staat verbergen aan; je ziet ook hoeveel er gevonden zijn. Je sleutel wordt standaard versleuteld onthouden op dit toestel, zodat je hem maar één keer hoeft in te voeren. Wil je dat niet, vink dan <em>Onthouden op dit toestel</em> uit; je kunt de sleutel altijd wissen.</p>
+    <h3>Plaatjes, grafieken en scans</h3>
+    <p>De AI kan ook afbeeldingen in het document lezen, zoals grafieken, foto's, tabellen die als plaatje zijn opgenomen en gescande pagina's. PdfReader zoekt pagina's met grotere afbeeldingen (kleine logo's en iconen tellen niet mee) en stuurt van die pagina's een afbeelding mee. De AI neemt wat erop staat mee in de samenvatting als het belangrijk is, met de paginaverwijzing.</p>
+    <ul>
+      <li>In de toestemmingsvraag staat het vinkje <em>Afbeeldingen meesturen</em>, met het aantal pagina's met afbeeldingen. Het staat standaard aan; vink het uit als je alleen de tekst wilt versturen.</li>
+      <li>Gegevens in afbeeldingen (zoals rekeningnummers of adressen) kunnen niet verborgen worden.</li>
+      <li>Er gaan hoogstens 24 afbeeldingen mee: die van de pagina's met de grootste afbeeldingen. Afbeeldingen maken de samenvatting iets duurder en langzamer; de kostenschatting houdt er rekening mee.</li>
+      <li>Een gescande PDF zonder tekst kan zo toch een AI-samenvatting krijgen, op basis van de afbeeldingen van de pagina's. De samenvatting <em>op je toestel</em> werkt dan niet.</li>
+      <li>Grafieken die als lijnen en vlakken zijn getekend (geen plaatje) worden niet als afbeelding herkend.</li>
+    </ul>
     <h3>Beperkingen</h3>
     <ul>
-      <li>Gescande PDF's (foto's van pagina's) hebben geen tekst; die kan PdfReader niet samenvatten (geen tekstherkenning).</li>
+      <li>Gescande PDF's (foto's van pagina's) hebben geen tekst; die kan PdfReader op je toestel niet samenvatten (geen tekstherkenning). Met AI kan het wel, op basis van de afbeeldingen.</li>
       <li>Tabellen en kolommen worden soms rommelig gelezen. De samenvatting kan onvolledig of onjuist zijn. <strong>AI kan fouten maken</strong>: controleer belangrijke zaken altijd in het document zelf.</li>
     </ul>
 
