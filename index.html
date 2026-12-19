@@ -6,6 +6,7 @@
 <!-- fix-8: Mistral-plan heet nu Free -->
 <!-- fix-9: verbergen van rekeningnummers, klantnummers en adressen in de AI-toestemming -->
 <!-- fix-10: vinkje "Afbeeldingen meesturen" (standaard aan) in de AI-toestemming; CSP ongewijzigd (img-src blob: data:) -->
+<!-- fix-12: Vraag het document: tabblad "Vraag ✦" naast Samenvatting, toestemming per vraag, geschiedenis; ⋮ → Vraag het document -->
 <!-- fix-11: Zoeken in de tekst (kopknop 🔍, zoekbalk, resultatenlijst, markering); ⋮-menu in groepen met Instellingen (tandwiel) apart onderaan -->
 <!-- fix-7: Samenvatting (kopknop, paneel, toestemmingsdialoog, AI-instellingen); CSP connect-src + api.mistral.ai en api.anthropic.com -->
 <html lang="nl">
@@ -78,6 +79,9 @@
     <symbol id="i-lijst" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
     <symbol id="i-opties" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
     <symbol id="i-wis" viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7z"/><path d="m12 9 5 6M17 9l-5 6"/></symbol>
+    <!-- fix-12 -->
+    <symbol id="i-vraag" viewBox="0 0 24 24"><path d="M4 5h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 3.5V16H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M20.5 3v4M18.5 5h4"/></symbol>
+    <symbol id="i-verstuur" viewBox="0 0 24 24"><path d="M4 12 20 4l-6 16-3-7z"/><path d="m11 13 9-9"/></symbol>
     <symbol id="i-oog" viewBox="0 0 24 24"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   </svg>
 
@@ -148,8 +152,8 @@
       <svg class="icon" aria-hidden="true"><use href="#i-zoek"/></svg><span class="tb-label alleen-desktop">Zoeken</span>
     </button>
     <!-- fix-7: samenvatting (mobiel icoon in de kop, desktop met label) -->
-    <button type="button" id="btn-samenvatting" class="knop-icoon btn-samenvatting" aria-label="Samenvatting van dit document" title="Samenvatting (S)" aria-keyshortcuts="S" aria-haspopup="dialog" aria-expanded="false" aria-controls="samenvatting" disabled aria-disabled="true">
-      <svg class="icon" aria-hidden="true"><use href="#i-samenvatting"/></svg><span class="tb-label alleen-desktop">Samenvatting</span>
+    <button type="button" id="btn-samenvatting" class="knop-icoon btn-samenvatting" aria-label="Samenvatting en vragen over dit document" title="Samenvatting en vragen (S)" aria-keyshortcuts="S" aria-haspopup="dialog" aria-expanded="false" aria-controls="samenvatting" disabled aria-disabled="true">
+      <svg class="icon" aria-hidden="true"><use href="#i-samenvatting"/></svg><span class="tb-label alleen-desktop">Samenvatting en vragen</span><!-- fix-12 -->
     </button>
     <!-- fix-5: ⋮-menu met info-pagina's -->
     <button type="button" id="btn-meer" class="knop-icoon btn-meer" aria-label="Meer: recent geopend, zoeken, samenvatting, info en instellingen" aria-haspopup="menu" aria-expanded="false" aria-controls="meermenu" title="Meer">
@@ -164,6 +168,8 @@
         <button type="button" role="menuitem" id="menu-zoeken" class="menu-recent" disabled><svg class="icon" aria-hidden="true"><use href="#i-zoek"/></svg><span class="menu-tekst">Zoeken in de tekst</span><span class="menu-sneltoets alleen-desktop" aria-hidden="true">Ctrl+F</span></button>
         <!-- fix-7 -->
         <button type="button" role="menuitem" id="menu-samenvatting" class="menu-recent" disabled><svg class="icon" aria-hidden="true"><use href="#i-samenvatting"/></svg>Samenvatting</button>
+        <!-- fix-12 -->
+        <button type="button" role="menuitem" id="menu-vraag" class="menu-recent" disabled><svg class="icon" aria-hidden="true"><use href="#i-vraag"/></svg>Vraag het document</button>
       </div>
       <div class="menu-scheiding" role="separator"></div>
       <div class="menu-groep" role="group" aria-label="Informatie">
@@ -249,11 +255,17 @@
   <aside id="samenvatting" class="sv-paneel" aria-labelledby="sv-titel" hidden>
     <div class="sv-paneelkop">
       <button type="button" id="sv-sluit" class="knop-icoon sv-sluit" aria-label="Samenvatting sluiten"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><span id="sv-sluit-tekst" class="sv-sluit-tekst">Sluiten</span></button>
-      <h2 id="sv-titel" class="sv-titel" tabindex="-1">Samenvatting</h2>
+      <h2 id="sv-titel" class="sv-titel" tabindex="-1">Samenvatting en vragen</h2><!-- fix-12 -->
     </div>
-    <div class="sv-tabs" role="tablist" aria-label="Soort samenvatting">
+    <!-- fix-12: tabbladen Samenvatting | Vraag -->
+    <div class="pn-tabs" role="tablist" aria-label="Samenvatting of vraag">
+      <button type="button" id="pn-tab-samenvatting" class="pn-tab" role="tab" aria-selected="true" aria-controls="pn-samenvatting">Samenvatting</button>
+      <button type="button" id="pn-tab-vraag" class="pn-tab" role="tab" aria-selected="false" aria-controls="pn-vraag" tabindex="-1">Vraag <svg class="icon icon-klein" aria-hidden="true"><use href="#i-ster"/></svg></button>
+    </div>
+    <div id="pn-samenvatting" class="pn-paneel" role="tabpanel" aria-labelledby="pn-tab-samenvatting">
+    <div class="sv-tabs sv-segment" role="tablist" aria-label="Soort samenvatting">
       <button type="button" id="sv-tab-lokaal" class="sv-tab" role="tab" aria-selected="true" aria-controls="sv-paneel-lokaal">Op je toestel</button>
-      <button type="button" id="sv-tab-ai" class="sv-tab" role="tab" aria-selected="false" aria-controls="sv-paneel-ai" tabindex="-1">AI</button>
+      <button type="button" id="sv-tab-ai" class="sv-tab" role="tab" aria-selected="false" aria-controls="sv-paneel-ai" tabindex="-1">AI ✦</button>
     </div>
     <div id="sv-inhoud" class="sv-inhoud">
       <div id="sv-paneel-lokaal" class="sv-tabpaneel" role="tabpanel" aria-labelledby="sv-tab-lokaal" tabindex="0"></div>
@@ -263,6 +275,20 @@
       <button type="button" id="sv-kopieer" class="sv-actie"><svg class="icon" aria-hidden="true"><use href="#i-kopieer"/></svg><span>Kopiëren</span></button>
       <button type="button" id="sv-deel" class="sv-actie"><svg class="icon" aria-hidden="true"><use href="#i-delen"/></svg><span>Delen</span></button>
       <button type="button" id="sv-opnieuw" class="sv-actie"><svg class="icon" aria-hidden="true"><use href="#i-opnieuw"/></svg><span>Opnieuw maken</span></button>
+    </div>
+    </div>
+    <!-- fix-12: Vraag het document (gevuld door js/qa.js) -->
+    <div id="pn-vraag" class="pn-paneel" role="tabpanel" aria-labelledby="pn-tab-vraag" hidden>
+      <div id="qa-inhoud" class="qa-inhoud" tabindex="-1"></div>
+      <form id="qa-form" class="qa-invoer" novalidate>
+        <div class="qa-veld">
+          <textarea id="qa-vraag" rows="1" maxlength="500" enterkeyhint="send" aria-label="Je vraag over dit document" aria-describedby="qa-hint qa-teller" placeholder="Bijv. Wat is het eigen risico?"></textarea>
+          <button type="submit" id="qa-verstuur" class="knop-icoon qa-verstuur" aria-label="Vraag versturen" disabled><svg class="icon" aria-hidden="true"><use href="#i-verstuur"/></svg></button>
+        </div>
+        <p id="qa-teller" class="qa-teller" hidden></p>
+        <p id="qa-hint" class="qa-hint">AI kan fouten maken. Je vraag en tekst uit het document gaan pas na jouw toestemming naar AI.</p>
+      </form>
+      <div id="qa-live" class="visually-hidden" aria-live="polite"></div>
     </div>
     <div id="sv-live" class="visually-hidden" aria-live="polite"></div>
   </aside>
@@ -514,6 +540,12 @@
       <p id="ai-tm-beelden-model" class="hulp" hidden></p>
       <p id="ai-tm-beelden-nodig" class="ai-tm-nodig" role="status" hidden>Dit document heeft geen leesbare tekst. Zet "Afbeeldingen meesturen" aan om een samenvatting te maken.</p>
     </div>
+    <!-- fix-12: alleen bij een vraag -->
+    <details id="ai-tm-paginas" class="ai-tm-paginas" hidden>
+      <summary>Toon pagina's</summary>
+      <ul id="ai-tm-paginas-lijst" class="ai-tm-paginas-lijst"></ul>
+    </details>
+    <label id="ai-tm-sessie-rij" class="keuze-optie keuze-los" for="ai-tm-sessie" hidden><input type="checkbox" id="ai-tm-sessie"> Niet meer vragen voor vervolgvragen in dit document tijdens deze sessie</label>
     <div class="knoppen">
       <button type="button" id="ai-tm-annuleer" class="knop">Annuleren</button>
       <button type="button" id="ai-tm-akkoord" class="knop knop-primair">Akkoord</button>
@@ -527,7 +559,7 @@
         <button type="button" class="knop-icoon" data-sluit aria-label="Sluiten"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
       <h3 class="inst-sectie">AI (optioneel)</h3>
-      <p class="hulp">AI is optioneel. Zonder sleutel werkt alles behalve de AI-samenvatting. Zoeken in de tekst werkt altijd, zonder AI.</p>
+      <p class="hulp">AI is optioneel. Zonder sleutel werkt alles behalve de AI-samenvatting en Vraag het document. Zoeken in de tekst werkt altijd, zonder AI.</p>
       <fieldset class="keuze">
         <legend>Aanbieder</legend>
         <label class="keuze-optie"><input type="radio" name="ai-aanbieder" id="ai-aanbieder-mistral" value="mistral" checked> Mistral – goedkoop (standaard)</label>
@@ -565,7 +597,15 @@
         <button type="button" id="ai-sleutel-wis" class="knop knop-links">Sleutel wissen</button>
         <button type="submit" id="ai-opslaan" class="knop knop-primair">Opslaan</button>
       </div>
+      <!-- fix-12: vraaggeschiedenis -->
+      <label class="schakelaar" for="qa-bewaren">
+        <span class="schakelaar-tekst">Vragen en antwoorden bewaren</span>
+        <input type="checkbox" id="qa-bewaren" role="switch" aria-describedby="qa-bewaren-uitleg" checked>
+        <span class="schakelaar-baan" aria-hidden="true"></span>
+      </label>
+      <p id="qa-bewaren-uitleg" class="hulp">Alleen op dit toestel: je vraag, het antwoord en de paginanummers. Nooit de tekst van het document of je sleutel.</p>
       <p class="ai-wis-rij"><button type="button" id="ai-samenvattingen-wis" class="link">Bewaarde samenvattingen wissen</button></p>
+      <p class="ai-wis-rij"><button type="button" id="ai-vragen-wis" class="link">Bewaarde vragen wissen</button></p>
     </form>
   </dialog>
   <!-- fix-2: bevestigen -->

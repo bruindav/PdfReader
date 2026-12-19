@@ -6,6 +6,7 @@
 <!-- fix-9: verbergen per soort gegevens -->
 <!-- fix-10: AI-samenvatting leest ook afbeeldingen (grafieken, foto's, scans) -->
 <!-- fix-11: sectie Zoeken in de tekst; ⋮-menu met Instellingen onderaan -->
+<!-- fix-12: sectie Vraag het document -->
 <html lang="nl">
 <head>
   <meta charset="utf-8">
@@ -47,6 +48,7 @@
         <li><a href="#aantekenen">Aantekenen</a></li>
         <li><a href="#opslaan">Opslaan en delen</a></li>
         <li><a href="#samenvatting">Samenvatting</a></li>
+        <li><a href="#vraag">Vraag het document</a></li>
         <li><a href="#installeren">Installeren als app</a></li>
         <li><a href="#apk">Android-app (APK)</a></li>
         <li><a href="#vragen">Veelgestelde vragen</a></li>
@@ -171,6 +173,23 @@
     <ul>
       <li>Gescande PDF's (foto's van pagina's) hebben geen tekst; die kan PdfReader op je toestel niet samenvatten (geen tekstherkenning). Met AI kan het wel, op basis van de afbeeldingen.</li>
       <li>Tabellen en kolommen worden soms rommelig gelezen. De samenvatting kan onvolledig of onjuist zijn. <strong>AI kan fouten maken</strong>: controleer belangrijke zaken altijd in het document zelf.</li>
+    </ul>
+
+    <!-- fix-12 -->
+    <h2 id="vraag">Vraag het document (AI, optioneel)</h2>
+    <p>Stel een vraag in gewone taal, bijvoorbeeld <em>"Ben ik verzekerd voor waterschade door een lekkende wasmachine?"</em> of <em>"Wanneer is een besluit van de ledenvergadering geldig?"</em>. AI zoekt het antwoord in de tekst en laat zien op welke pagina het staat, met een letterlijk citaat.</p>
+    <ul>
+      <li><strong>Openen:</strong> tik bovenin op <span class="knopnaam">Samenvatting en vragen</span> en kies het tabblad <span class="knopnaam">Vraag ✦</span>, kies <span class="knopnaam">⋮ → Vraag het document</span>, of druk op <kbd>Q</kbd>. Vind je met Zoeken niets, dan kun je daar ook <span class="knopnaam">Stel je vraag aan AI ✦</span> kiezen (er wordt dan nog niets verstuurd).</li>
+      <li><strong>Nodig:</strong> een eigen API-sleutel van Mistral of Anthropic (Claude), zie <span class="knopnaam">⋮ → Instellingen</span>. Zonder sleutel werkt Zoeken in de tekst gewoon.</li>
+      <li><strong>Zo weinig mogelijk tekst versturen:</strong> bij een klein document gaat de hele tekst mee. Bij een groot document kiest PdfReader <em>op je toestel</em> de stukken die het best bij je vraag passen (hoogstens ongeveer 40.000 tekens en 15 pagina's), met een ingebouwde lijst van verwante woorden (zoals eigen risico / eigen bijdrage / franchise) en, als je vraag een begrip uit de begripsomschrijvingen noemt, ook die pagina.</li>
+      <li><strong>Toestemming per vraag:</strong> PdfReader vraagt <em>"Ben je akkoord dat AI je vraag beantwoordt?"</em> en toont welke pagina's meegaan (<em>Toon pagina's</em>), de geschatte kosten en het model. Rekeningnummers, klantnummers en adressen worden standaard verborgen, ook in je vraag. Afbeeldingen van de gekozen pagina's (hoogstens 4) gaan mee als je dat aanvinkt. Met <em>Niet meer vragen voor vervolgvragen…</em> sla je de vraag over voor de rest van deze sessie met dit document (behalve als er meer pagina's mee zouden gaan).</li>
+      <li><strong>Het antwoord:</strong> bovenaan staat of het antwoord is <em>Gevonden</em>, <em>Deels gevonden</em> of <em>Staat niet in het document</em>. Onder <em>Waar staat dit</em> zie je per bron het citaat en een knop <span class="knopnaam">Pagina 41 ›</span>: die springt naar de pagina en markeert het citaat.</li>
+      <li><strong>Controle op je toestel:</strong> elk citaat wordt opgezocht in de meegestuurde tekst. Niet teruggevonden: <em>niet letterlijk teruggevonden</em>. Op een andere pagina gevonden: <em>gevonden op p. 48</em>. Noemt AI een pagina die niet is meegestuurd, dan is dat geen link maar <em>niet meegestuurd – controleer zelf</em>.</li>
+      <li><strong>Staat niet in het document:</strong> AI gokt dan niet. Met <span class="knopnaam">Ruimer zoeken</span> gaan andere passende pagina's mee (opnieuw met toestemming); met <span class="knopnaam">Zoek zelf</span> open je de zoekbalk met de kernwoorden.</li>
+      <li><strong>Vervolgvragen:</strong> je vorige twee vragen en antwoorden gaan mee als context.</li>
+      <li><strong>Eerdere vragen</strong> worden per document op dit toestel bewaard (alleen de vraag, het antwoord en de paginanummers; nooit de documenttekst of je sleutel). Wissen: per vraag met het prullenbakje, <em>Geschiedenis van dit document wissen</em>, of in <span class="knopnaam">⋮ → Instellingen</span> (<em>Bewaarde vragen wissen</em>, schakelaar <em>Vragen en antwoorden bewaren</em>).</li>
+      <li><strong>Scans:</strong> zonder tekst kan het alleen met een model dat afbeeldingen leest; je kiest dan zelf hoogstens 8 pagina's. Citaten kunnen dan niet worden gecontroleerd.</li>
+      <li><strong>Let op:</strong> AI kan fouten maken. Dit is geen juridisch of verzekeringsadvies. Controleer de voorwaarden en je polisblad, en vraag bij twijfel je verzekeraar, adviseur, notaris of jurist.</li>
     </ul>
 
     <h2 id="installeren">7. Installeren als app</h2>

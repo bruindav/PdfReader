@@ -9,6 +9,7 @@
 // fix-7: Samenvatting (lokaal + optioneel AI), zie summary.js; wissen wist ook bewaarde samenvattingen.
 // fix-11: Zoeken in de tekst (search.js) met gedeelde tekstextractie (doc-text.js) en zoekindex (search-index.js);
 //         ⋮-menu: Instellingen apart onderaan.
+// fix-12: Vraag het document (qa.js) in het samenvattingspaneel; ⋮ → Vraag het document; wissen wist ook vragen.
 // PdfReader – hoofdmodule: koppelt UI, loader, viewer, aantekeningen, opslaan en service worker.
 import { bus } from './eventbus.js';
 import { loadPdf, LoadError } from './loader.js';
@@ -25,6 +26,8 @@ import { initSummary } from './summary.js';
 import { DocText } from './doc-text.js'; // fix-11
 import { SearchIndexClient } from './search-index.js'; // fix-11
 import { initSearch } from './search.js'; // fix-11
+import { initQa } from './qa.js'; // fix-12
+import { getSettings, getKey } from './ai-key.js'; // fix-12
 
 const $ = (id) => document.getElementById(id);
 
@@ -86,6 +89,7 @@ let loadSeq = 0;
 let suppressPref = false;
 let summary = null; // fix-7
 let search = null; // fix-11
+let qa = null; // fix-12
 const docText = new DocText(); // fix-11: één tekstextractie per document (Samenvatting + Zoeken)
 const searchIndex = new SearchIndexClient(docText); // fix-11
 
@@ -645,6 +649,7 @@ async function wisGeschiedenis() {
   clearHistory();
   await recent.clear(); // fix-6: ook de lijst "Recent geopend" en de kopieën
   await summary.clearAll(); // fix-7: bewaarde samenvattingen
+  if (qa) await qa.clearAll(); // fix-12: bewaarde vragen
   const done = await annotations.clearStored();
   toast(done ? 'Geschiedenis en recente documenten gewist.' : 'Geschiedenis en recente documenten gewist. Aantekeningen zijn bewaard.', { type: 'succes' });
   return done;
@@ -663,7 +668,7 @@ const recent = initRecent({
   toast,
   announce,
   openDialog,
-  onClear: () => summary.clearAll(), // fix-7: "Lijst wissen" wist ook de samenvattingen
+  onClear: () => Promise.all([summary.clearAll(), qa ? qa.clearAll() : null]), // fix-7/fix-12: ook samenvattingen en vragen
 });
 $('menu-recent').addEventListener('click', () => {
   info.closeMenu(true);
@@ -682,12 +687,25 @@ summary = initSummary({
   closeMenu: () => info.closeMenu(),
   docText, // fix-11
 });
-$('menu-samenvatting').addEventListener('click', () => { info.closeMenu(); summary.open(); });
 $('menu-ai-instellingen').addEventListener('click', () => { info.closeMenu(); summary.openSettings(); });
 
 // ---------- fix-11: zoeken in de tekst ----------
 
-search = initSearch({ viewer, index: searchIndex, toast, announce, closeMenu: () => info.closeMenu(), summary });
+search = initSearch({
+  viewer, index: searchIndex, toast, announce, closeMenu: () => info.closeMenu(), summary,
+  canAsk: async () => !!(await getKey(getSettings().provider)), // fix-12
+  onAsk: (term) => { if (qa) qa.prefill(term); }, // fix-12
+});
+
+// ---------- fix-12: vraag het document ----------
+
+qa = initQa({
+  viewer,
+  getDoc: () => (doc && viewer.pdf ? { key: docKey(viewer.pdf), name: doc.name, locked: doc.locked } : null),
+  index: searchIndex, docText, summary, search, toast, announce, openDialog, confirm: confirmDialog,
+});
+$('menu-vraag').addEventListener('click', () => { info.closeMenu(); summary.open({ panel: 'vraag' }); });
+$('menu-samenvatting').addEventListener('click', () => { info.closeMenu(); summary.open({ panel: 'samenvatting' }); });
 
 // ---------- Knoppen openen ----------
 
@@ -884,4 +902,4 @@ takeSharedFile().then((shared) => {
 });
 
 // Voor tests en latere modules (bijv. annotaties).
-window.pdfReader = Object.freeze({ viewer, bus, annotations, recent, summary, search, ZOOM_MIN, ZOOM_MAX }); // fix-11: search
+window.pdfReader = Object.freeze({ viewer, bus, annotations, recent, summary, search, qa, ZOOM_MIN, ZOOM_MAX }); // fix-11: search, fix-12: qa

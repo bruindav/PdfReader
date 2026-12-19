@@ -8,6 +8,8 @@
 // fix-9: VERSION fix-9.
 // fix-10: VERSION fix-10; js/page-images.js (afbeeldingen voor de AI-samenvatting) in de precache. Gerenderde
 //         afbeeldingen zijn data-URL's in het geheugen en komen nooit in een cache.
+// fix-12: VERSION fix-12; js/qa.js, js/qa-store.js, js/ai-consent.js in de precache. Vragen/antwoorden gaan
+//         rechtstreeks naar de AI-dienst en worden nooit gecachet.
 // fix-11: VERSION fix-11; zoeken (search.js, search-core.js, search-index.js, search-worker.js, doc-text.js,
 //         synoniemen.js) in de precache. Zoektekst en index alleen in het geheugen, nooit in een cache.
 // fix-8: VERSION fix-8 (help: sectie Android-app).
@@ -15,7 +17,7 @@
 //        extern en worden door deze service worker NOOIT afgehandeld of gecachet (zie fetch-handler).
 // PdfReader service worker: offline app-shell + ontvangst van gedeelde PDF's (share_target).
 // Verhoog VERSION bij elke release, zodat gebruikers de melding "Nieuwe versie beschikbaar" krijgen.
-const VERSION = 'fix-11';
+const VERSION = 'fix-12';
 const SHELL_CACHE = `pdfreader-shell-${VERSION}`;
 const RUNTIME_CACHE = `pdfreader-runtime-${VERSION}`;
 const SHARE_CACHE = 'pdfreader-share';
@@ -67,6 +69,10 @@ const SHELL = [
   'js/search-index.js',
   'js/search-worker.js',
   'js/synoniemen.js',
+  // fix-12
+  'js/qa.js',
+  'js/qa-store.js',
+  'js/ai-consent.js',
   `${PDFJS}LICENSE`,
   'vendor/pdf-lib/LICENSE-pdf-lib.md',
   'vendor/fonts/OFL.txt',

@@ -1,5 +1,6 @@
 // fix-7
 // fix-9: keuze per soort gevoelige gegevens in de AI-toestemming
+// fix-12: paneel met tabbladen "Samenvatting | Vraag ✦" (Vraag in qa.js); toestemmingsdialoog naar ai-consent.js.
 // fix-11: tekst via de gedeelde extractie (doc-text.js), samen met Zoeken; niet meer opnieuw lezen per paneel.
 // fix-10: afbeeldingen (grafieken, foto's, scans) zoeken en – met vinkje "Afbeeldingen meesturen", standaard aan –
 //         als JPEG van de pagina meesturen; scans zonder tekst krijgen een AI-samenvatting op basis van de beelden.
@@ -17,9 +18,10 @@ import {
   PROVIDERS, getSettings, setSettings, getKey, setKey, clearKey, isRemembered, looksValid, keyTail, modelLabel,
 } from './ai-key.js';
 import {
-  AiError, pagesToBlocks, detectSensitive, SENSITIVE_KINDS, planChunks, requestCount, estimate, summarizeWithAi, testKey, MAX_CHUNKS,
+  AiError, pagesToBlocks, planChunks, requestCount, summarizeWithAi, testKey, MAX_CHUNKS,
   supportsImages, selectImagePages, planWithImages, MAX_IMAGES_PER_DOC,
 } from './ai-client.js';
+import { askConsent as askConsentDialog, wireConsent } from './ai-consent.js'; // fix-12
 import { detectImages, renderPageJpeg } from './page-images.js';
 import { isAndroidApp, androidShareText } from './android-bridge.js';
 
@@ -85,6 +87,8 @@ export function initSummary(deps) {
   // Toestand per document
   let seq = 0; // verhoogd bij elk nieuw document en bij sluiten; oude taken negeren hun resultaat
   let tab = 'lokaal';
+  let ptab = 'samenvatting'; // fix-12: 'samenvatting' | 'vraag'
+  const ptabByDoc = new Map(); // fix-12: laatst gebruikte tab per document (alleen in het geheugen)
   let local = null; // {result, createdAt}
   let ai = null; // {provider, model, createdAt, text}
   let text = null; // [{page, lines}] alleen in het geheugen, losgelaten bij sluiten
@@ -113,6 +117,8 @@ export function initSummary(deps) {
     btn.setAttribute('aria-disabled', String(!open));
     const mi = $('menu-samenvatting');
     if (mi) mi.disabled = !open;
+    const mv = $('menu-vraag'); // fix-12
+    if (mv) mv.disabled = !open;
     if (!open && !paneel.hidden) close({ focus: false });
   }
 
@@ -131,8 +137,9 @@ export function initSummary(deps) {
     document.body.classList.toggle('samenvatting-open', isOpen());
   }
 
-  async function open({ startTab = null } = {}) {
+  async function open({ startTab = null, panel = null } = {}) {
     if (!viewer.isOpen || !getDoc()) return;
+    if (panel) ptab = panel === 'vraag' ? 'vraag' : 'samenvatting'; // fix-12
     hideTerugbalk();
     if (!isOpen()) {
       paneel.hidden = false;
@@ -140,19 +147,51 @@ export function initSummary(deps) {
       if (!pushedState) { history.pushState({ [STATE]: true }, ''); pushedState = true; }
     }
     setModalMode();
-    selectTab(startTab || tab, false);
+    selectPanel(ptab, false); // fix-12
+    if (ptab === 'samenvatting') selectTab(startTab || tab, false);
     requestAnimationFrame(() => $('sv-titel').focus({ preventScroll: true }));
-    await ensureLocal();
+    if (ptab === 'samenvatting') await ensureLocal();
   }
 
-  function close({ focus = true, fromPop = false } = {}) {
+  // ---------------------------------------------------------------- fix-12: tabbladen Samenvatting | Vraag
+
+  const pTabS = $('pn-tab-samenvatting');
+  const pTabV = $('pn-tab-vraag');
+  const pPanS = $('pn-samenvatting');
+  const pPanV = $('pn-vraag');
+  function selectPanel(which, focus = true) {
+    ptab = which === 'vraag' ? 'vraag' : 'samenvatting';
+    const d = getDoc();
+    if (d && d.key) ptabByDoc.set(d.key, ptab);
+    for (const [t, p, on] of [[pTabS, pPanS, ptab === 'samenvatting'], [pTabV, pPanV, ptab === 'vraag']]) {
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      p.hidden = !on;
+    }
+    if (focus) (ptab === 'vraag' ? pTabV : pTabS).focus();
+    if (ptab === 'samenvatting' && isOpen()) { updateActions(); ensureLocal(); }
+    bus.emit('paneel-tab', { tab: ptab, open: isOpen() });
+  }
+  pTabS.addEventListener('click', () => selectPanel('samenvatting'));
+  pTabV.addEventListener('click', () => selectPanel('vraag'));
+  for (const t of [pTabS, pTabV]) {
+    t.addEventListener('keydown', (e) => {
+      if (['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {
+        e.preventDefault();
+        const to = e.key === 'Home' ? 'samenvatting' : e.key === 'End' ? 'vraag' : (ptab === 'vraag' ? 'samenvatting' : 'vraag');
+        selectPanel(to);
+      }
+    });
+  }
+
+  function close({ focus = true, fromPop = false, handover = false } = {}) { // fix-12: handover
     if (!isOpen()) return;
     cancelLocal(false);
     paneel.hidden = true;
     btn.setAttribute('aria-expanded', 'false');
     setModalMode();
     text = null; // documenttekst loslaten
-    if (pushedState && !fromPop && history.state && history.state[STATE]) history.back();
+    if (pushedState && !fromPop && history.state && history.state[STATE]) { if (handover) history.replaceState(null, ''); else history.back(); }
     pushedState = false;
     if (focus) (btn.offsetParent ? btn : $('btn-meer')).focus({ preventScroll: true });
   }
@@ -223,16 +262,21 @@ export function initSummary(deps) {
     goTo(n);
   });
 
-  function goTo(n) {
+  function scroller() { return ptab === 'vraag' ? ($('qa-inhoud') || inhoud) : inhoud; } // fix-12
+
+  /** fix-12: ook gebruikt door Vraag (paginaknop bij een bron). after() draait nadat de pagina is gesprongen. */
+  function goTo(n, { after = null } = {}) {
     viewer.goToPage(n);
     deps.announce(`Pagina ${n} van ${viewer.pageCount}`);
     if (isMobile()) {
-      returnScroll = inhoud.scrollTop;
+      returnScroll = scroller().scrollTop;
       const t = tab;
       close({ focus: false });
       tab = t;
+      $('sv-terug-naar').lastChild.textContent = ptab === 'vraag' ? 'Terug naar antwoord' : 'Terug naar samenvatting';
       showTerugbalk();
     }
+    if (after) after();
   }
 
   function showTerugbalk() {
@@ -244,7 +288,7 @@ export function initSummary(deps) {
   $('sv-terug-naar').addEventListener('click', async () => {
     hideTerugbalk();
     await open();
-    requestAnimationFrame(() => { inhoud.scrollTop = returnScroll; });
+    requestAnimationFrame(() => { scroller().scrollTop = returnScroll; }); // fix-12
   });
 
   // ---------------------------------------------------------------- tekst
@@ -840,107 +884,9 @@ export function initSummary(deps) {
 
   // ---------------------------------------------------------------- toestemming
 
-  function askConsent({ provider, model, pages, hasText = true, images = [] }) {
-    return new Promise((resolve) => {
-      const dlg = $('dlg-ai-toestemming');
-      // fix-9: per gevonden soort een vinkje (standaard aan) om te verbergen
-      const counts = hasText ? detectSensitive(pagesToBlocks(pages, { mask: false }).map((b) => b.text).join('\n')) : {};
-      const lijst = $('ai-tm-verberg-lijst');
-      lijst.replaceChildren();
-      const boxes = {};
-      for (const k of SENSITIVE_KINDS) {
-        if (!counts[k.key]) continue;
-        const lab = document.createElement('label');
-        lab.className = 'keuze-optie keuze-los';
-        const cb = document.createElement('input');
-        cb.type = 'checkbox'; cb.checked = true; cb.id = `ai-tm-verberg-${k.key}`;
-        lab.htmlFor = cb.id;
-        lab.append(cb, document.createTextNode(` ${k.label} verbergen (${counts[k.key]} gevonden)`));
-        lijst.append(lab);
-        boxes[k.key] = cb;
-      }
-      $('ai-tm-verberg-geen').hidden = Object.keys(boxes).length > 0;
-      $('ai-tm-verberg').hidden = !hasText; // fix-10: scan zonder tekst: niets te verbergen
-      const maskOpts = () => ({ iban: boxes.iban ? boxes.iban.checked : true, klant: boxes.klant ? boxes.klant.checked : true, adres: boxes.adres ? boxes.adres.checked : true });
-
-      // fix-10: afbeeldingen meesturen (standaard aan), alleen als er relevante afbeeldingen zijn
-      const vision = supportsImages(provider, model);
-      const nFound = images.length;
-      const chosen = selectImagePages(images, MAX_IMAGES_PER_DOC);
-      const vink = $('ai-tm-beelden-vink');
-      $('ai-tm-beelden').hidden = nFound === 0;
-      vink.checked = nFound > 0 && vision;
-      vink.disabled = !vision;
-      $('ai-tm-beelden-telling').textContent = `${nFound === 1 ? '1 pagina' : `${nl(nFound)} pagina's`} met afbeeldingen`;
-      const lim = $('ai-tm-beelden-limiet');
-      lim.hidden = nFound <= MAX_IMAGES_PER_DOC;
-      lim.textContent = nFound > MAX_IMAGES_PER_DOC
-        ? `Er gaan ${MAX_IMAGES_PER_DOC} afbeeldingen mee: de pagina's met de grootste afbeeldingen. De andere ${nl(nFound - MAX_IMAGES_PER_DOC)} gaan niet mee.`
-        : '';
-      const mdl = $('ai-tm-beelden-model');
-      mdl.hidden = vision;
-      mdl.textContent = vision ? '' : `Het gekozen model (${modelLabel(provider, model)}) kan geen afbeeldingen lezen. Kies een ander model in de AI-instellingen om afbeeldingen mee te sturen.`;
-      const withImages = () => nFound > 0 && vision && vink.checked;
-
-      const fill = () => {
-        const base = planChunks(hasText ? pagesToBlocks(pages, { mask: maskOpts() }) : []);
-        const plan = withImages() ? planWithImages(base, chosen) : base;
-        const nImg = plan.imageCount || 0;
-        const nPages = pages.filter((p) => p.lines.length).length;
-        const est = estimate(plan, provider, model);
-        const wie = provider === 'anthropic' ? 'Anthropic (Claude)' : 'Mistral';
-        let zin;
-        if (!hasText) zin = `${nImg ? afbeeldingen(nImg) : 'Afbeeldingen'} van ${nImg === 1 ? 'een pagina' : 'pagina\'s'} van dit document (scan) ${nImg === 1 ? 'wordt' : 'worden'} naar ${wie} gestuurd om een samenvatting te maken.`;
-        else if (nImg) zin = `De tekst van dit document (${paginas(nPages)}, ongeveer ${nl(plan.total)} tekens) en ${afbeeldingen(nImg)} van ${nImg === 1 ? 'een pagina' : 'pagina\'s'} worden naar ${wie} gestuurd om een samenvatting te maken.`;
-        else zin = `De tekst van dit document (${paginas(nPages)}, ongeveer ${nl(plan.total)} tekens) wordt naar ${wie} gestuurd om een samenvatting te maken.`;
-        $('ai-tm-tekst').textContent = zin.charAt(0).toUpperCase() + zin.slice(1);
-        let kosten;
-        if (est.free) kosten = 'Kosten: gratis binnen de limieten van je Mistral-abonnement.';
-        else if (est.eur == null) kosten = `Kosten: klein bedrag, afhankelijk van je ${provider === 'anthropic' ? 'Anthropic' : 'Mistral'}-tarief.`;
-        else {
-          const cent = Math.max(0.01, Math.ceil(est.eur * 100) / 100);
-          kosten = `Geschatte kosten: ca. € ${cent.toFixed(2).replace('.', ',')} (indicatief, ~${nl(est.inTok)} invoertokens${nImg ? `, waarvan ~${nl(est.imgTok)} voor afbeeldingen` : ''}), betaald via jouw ${provider === 'anthropic' ? 'Anthropic' : 'Mistral'}-account.`;
-        }
-        $('ai-tm-kosten').textContent = kosten;
-        $('ai-tm-model').textContent = `Model: ${modelLabel(provider, model)}`;
-        const extra = $('ai-tm-extra');
-        const n = requestCount(plan);
-        const nodig = $('ai-tm-beelden-nodig');
-        nodig.hidden = hasText || nImg > 0;
-        if (!vision && !hasText) nodig.textContent = 'Dit document heeft geen leesbare tekst en het gekozen model kan geen afbeeldingen lezen. Kies een ander model in de AI-instellingen.';
-        else nodig.textContent = 'Dit document heeft geen leesbare tekst. Zet "Afbeeldingen meesturen" aan om een samenvatting te maken.';
-        if (plan.chunks.length > MAX_CHUNKS) {
-          extra.hidden = false;
-          extra.textContent = 'Dit document is te groot voor een AI-samenvatting; gebruik de samenvatting op je toestel.';
-          $('ai-tm-akkoord').disabled = true;
-        } else if (!hasText && !nImg) {
-          extra.hidden = true;
-          extra.textContent = '';
-          $('ai-tm-akkoord').disabled = true;
-        } else {
-          $('ai-tm-akkoord').disabled = false;
-          extra.hidden = n === 1;
-          extra.textContent = n > 1
-            ? (plan.parts ? `Groot document: het document wordt in ${plan.parts.length} delen verstuurd (${n} verzoeken).` : `Groot document: de tekst wordt in ${plan.chunks.length} delen verstuurd (${n} verzoeken).`)
-            : '';
-        }
-        $('ai-tm-training').hidden = provider !== 'mistral';
-      };
-      fill();
-      Object.values(boxes).forEach((b) => { b.onchange = fill; });
-      vink.onchange = fill;
-      dlg.returnValue = '';
-      dlg.addEventListener('close', () => {
-        Object.values(boxes).forEach((b) => { b.onchange = null; });
-        vink.onchange = null;
-        const ok = dlg.returnValue === 'akkoord' && !$('ai-tm-akkoord').disabled;
-        resolve(ok ? { mask: maskOpts(), images: withImages() } : null);
-      }, { once: true });
-      openDialog(dlg, { focus: $('ai-tm-annuleer') });
-    });
-  }
-  $('ai-tm-akkoord').addEventListener('click', () => $('dlg-ai-toestemming').close('akkoord'));
-  $('ai-tm-annuleer').addEventListener('click', () => $('dlg-ai-toestemming').close('annuleren'));
+  // fix-12: gedeelde dialoog (ai-consent.js), tekst voor de samenvatting ongewijzigd
+  const askConsent = (o) => askConsentDialog({ mode: 'summary', ...o }, openDialog);
+  wireConsent();
 
   // ---------------------------------------------------------------- AI-instellingen
 
@@ -1162,6 +1108,8 @@ export function initSummary(deps) {
     panLokaal.replaceChildren();
     panAi.replaceChildren();
     tab = 'lokaal';
+    const d = getDoc(); // fix-12: laatst gebruikte tab van dit document
+    ptab = (d && d.key && ptabByDoc.get(d.key)) || 'samenvatting';
     hideTerugbalk();
   }
 
@@ -1179,13 +1127,15 @@ export function initSummary(deps) {
 
   // Sneltoets S (niet in tekstveld, niet in tekenmodus, geen dialoog open)
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 's' && e.key !== 'S') return;
+    const isQ = e.key === 'q' || e.key === 'Q'; // fix-12: Q opent Vraag
+    if (e.key !== 's' && e.key !== 'S' && !isQ) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
     if (document.querySelector('dialog[open]') || document.body.classList.contains('tekenmodus')) return;
     if (!viewer.isOpen) return;
     e.preventDefault();
+    if (isQ) { if (isOpen() && ptab === 'vraag') close(); else open({ panel: 'vraag' }); return; }
     toggle();
   });
 
@@ -1193,6 +1143,8 @@ export function initSummary(deps) {
 
   return {
     open, close, toggle, openSettings, updateButton, clearAll,
+    goTo, selectPanel, aiMessage, // fix-12: voor qa.js
+    get panelTab() { return ptab; },
     get isOpen() { return isOpen(); },
     get state() { return { tab, busy: { ...busy }, hasLocal: !!local, hasAi: !!ai }; },
   };
