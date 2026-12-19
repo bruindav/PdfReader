@@ -4,6 +4,7 @@
 <!-- fix-7: samenvattingen; optionele AI-samenvatting via Mistral of Anthropic (Claude); API-sleutel -->
 <!-- fix-9: verbergen per soort gegevens -->
 <!-- fix-10: afbeeldingen van pagina's in de AI-samenvatting (vinkje, standaard aan) -->
+<!-- fix-11: zoeken in de tekst (lokaal, niets bewaard behalve de twee zoekopties) -->
 <html lang="nl">
 <head>
   <meta charset="utf-8">
@@ -60,6 +61,7 @@
       </li>
       <li><strong>Samenvattingen</strong> (in IndexedDB, max. 50): per document de samenvatting die je liet maken (op je toestel en eventueel met AI), zodat je hem later direct terugziet. Nooit de volledige tekst van het document en nooit je API-sleutel. Van PDF's met een wachtwoord wordt geen samenvatting bewaard.</li>
       <li><strong>AI-instellingen</strong> (in localStorage): gekozen aanbieder en model. Je <strong>API-sleutel</strong> wordt standaard versleuteld in IndexedDB onthouden (<em>Onthouden op dit toestel</em>). Vink je dat uit, dan staat hij alleen in het geheugen en is hij weg als je de app sluit (zie <a href="#ai">AI-samenvatting</a>).</li>
+      <li><strong>Zoeken in de tekst</strong> (fix-11): gebeurt helemaal op je toestel; er wordt niets verstuurd. De tekst van het document staat tijdens het zoeken alleen in het geheugen (ook in een aparte achtergrondtaak van de app) en is weg zodra je een ander document opent of de app sluit. Zoektermen worden niet bewaard; alleen de keuzes <em>Ook woordvormen</em> en <em>Ook binnen woorden</em> (in localStorage).</li>
       <li><strong>Voorkeuren</strong> (in localStorage): per document de laatste pagina en zoom, je zoomvoorkeur, de laatst gekozen kleur en dikte, en of je een uitleg al hebt gezien. Geen bestandsnamen of mappen.</li>
       <li><strong>De app zelf</strong> (in de cache van de browser), zodat PdfReader ook zonder internet werkt.</li>
     </ul>
@@ -74,7 +76,7 @@
       <li><strong>Alleen na toestemming:</strong> elke keer en per document vraagt PdfReader <em>Ben je akkoord dat AI een samenvatting maakt?</em> Zonder <em>Akkoord</em> wordt niets verstuurd, ook niet automatisch bij heropenen.</li>
       <li><strong>Voorwaarden van de aanbieder:</strong> voor de verstuurde tekst en afbeeldingen gelden de voorwaarden en bewaartermijnen van Mistral of Anthropic. <strong>Let op bij Mistral:</strong> verzoeken kunnen standaard worden gebruikt om modellen te trainen. Zet dat uit in <a href="https://console.mistral.ai" target="_blank" rel="noopener noreferrer">console.mistral.ai</a> bij <em>Privacy</em>. Verstuur geen documenten met gegevens die niet gedeeld mogen worden.</li>
       <li><strong>Je API-sleutel:</strong> standaard onthouden op dit toestel: hij wordt versleuteld (AES-GCM, met een niet-exporteerbare sleutel van de browser) in IndexedDB bewaard. Dat beschermt tegen uitlezen via back-ups of kopieën van de opslag, maar <strong>niet</strong> tegen kwaadwillende code op hetzelfde webadres: alle apps op <em>bruindav.github.io</em> delen de browser-opslag. Gebruik daarom een aparte sleutel met een lage bestedingslimiet (stel bij Mistral een maandlimiet in) en trek hem in bij twijfel. Vink <em>Onthouden</em> uit als je de sleutel liever niet bewaart. De sleutel gaat alleen naar de gekozen aanbieder en komt nooit in meldingen, exports of bewaarde samenvattingen.</li>
-      <li><strong>Wissen:</strong> <strong>⋮ → AI-instellingen → Sleutel wissen</strong> haalt de sleutel uit het geheugen en van dit toestel. <strong>Bewaarde samenvattingen wissen</strong> staat in hetzelfde scherm; ze worden ook gewist met <em>Gegevens wissen</em> hieronder en met <em>Recent geopend → Lijst wissen</em>.</li>
+      <li><strong>Wissen:</strong> <strong>⋮ → Instellingen → Sleutel wissen</strong> haalt de sleutel uit het geheugen en van dit toestel. <strong>Bewaarde samenvattingen wissen</strong> staat in hetzelfde scherm; ze worden ook gewist met <em>Gegevens wissen</em> hieronder en met <em>Recent geopend → Lijst wissen</em>.</li>
     </ul>
 
     <h2 id="wissen">Gegevens wissen</h2>

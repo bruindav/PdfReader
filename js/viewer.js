@@ -2,6 +2,7 @@
 // fix-2: pinch schuift nu ook mee (scrollen met 2 vingers, nodig in de tekenmodus) en
 //        dubbeltik-zoom is uit te zetten (doubleTapZoom = false in de tekenmodus).
 // fix-5: lagere minimale zoom en "passend op breedte" als tussenstap bij Groter/Kleiner.
+// fix-11: tekstlaag-API voor zoekmarkering (textLayerOf, whenTextLayer); markeringen zelf in search.js.
 // Module "viewer": pagina's tonen, lazy renderen, zoomen (knoppen, wiel, pinch) en navigeren.
 //
 // Lagen per pagina (absoluut gestapeld in <section class="pagina">):
@@ -153,6 +154,27 @@ export class Viewer {
     if (!p) return;
     this.scrollEl.scrollTop = p.el.offsetTop - PADDING;
     this.#updateCurrent(n);
+  }
+
+  /** fix-11: gerenderde tekstlaag van pagina n (of null). */
+  textLayerOf(n) {
+    const p = this.pages[n - 1];
+    return p && p.textDiv && p.textDiv.isConnected && p.textDiv.querySelector('.endOfContent') ? p.textDiv : null;
+  }
+
+  /** fix-11: wacht (max. timeout ms) tot de tekstlaag van pagina n klaar is. */
+  whenTextLayer(n, timeout = 4000) {
+    const now = this.textLayerOf(n);
+    if (now) return Promise.resolve(now);
+    return new Promise((resolve) => {
+      const off = bus.on('page-rendered', ({ page }) => {
+        if (page !== n) return;
+        const tl = this.textLayerOf(n);
+        if (tl) { done(); resolve(tl); }
+      });
+      const t = setTimeout(() => { done(); resolve(this.textLayerOf(n)); }, timeout);
+      const done = () => { clearTimeout(t); if (typeof off === 'function') off(); };
+    });
   }
 
   nextPage(delta = 1) {
