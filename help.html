@@ -5,6 +5,7 @@
 <!-- fix-8: aparte sectie Android-app (APK) -->
 <!-- fix-9: verbergen per soort gegevens -->
 <!-- fix-10: AI-samenvatting leest ook afbeeldingen (grafieken, foto's, scans) -->
+<!-- fix-11: sectie Zoeken in de tekst; ⋮-menu met Instellingen onderaan -->
 <html lang="nl">
 <head>
   <meta charset="utf-8">
@@ -33,7 +34,7 @@
   </nav>
   <main class="info-inhoud" id="inhoud">
     <h1>Help</h1>
-    <p class="bijgewerkt">Laatst bijgewerkt: 18 december 2026</p>
+    <p class="bijgewerkt">Laatst bijgewerkt: 19 december 2026</p>
     <p class="intro">PdfReader is een eenvoudige PDF-lezer zonder reclame. Je opent een PDF, leest hem, zet er eventueel aantekeningen in en slaat hem op waar jij wilt. Je bestand blijft op je eigen toestel.</p>
 
     <nav class="inhoudsopgave" aria-labelledby="toc-titel">
@@ -42,6 +43,7 @@
         <li><a href="#openen">Een PDF openen</a></li>
         <li><a href="#recent">Recent geopend</a></li>
         <li><a href="#lezen">Lezen en zoomen</a></li>
+        <li><a href="#zoeken">Zoeken in de tekst</a></li>
         <li><a href="#aantekenen">Aantekenen</a></li>
         <li><a href="#opslaan">Opslaan en delen</a></li>
         <li><a href="#samenvatting">Samenvatting</a></li>
@@ -79,9 +81,24 @@
       <li><strong>Bladeren:</strong> scroll omhoog en omlaag. Rechtsboven zie je op welke pagina je bent (bijvoorbeeld <span class="knopnaam">2 / 5</span>). Tik daarop om naar een pagina te gaan.</li>
       <li><strong>Groter en kleiner:</strong> gebruik <span class="knopnaam">Groter</span> en <span class="knopnaam">Kleiner</span>, of knijp met twee vingers. Dubbeltikken wisselt tussen passend op breedte en 200%.</li>
       <li><strong>Het percentage</strong> (bijvoorbeeld <span class="knopnaam">100%</span>): tik erop voor <em>Passend op breedte</em>, <em>Hele pagina</em> of een vaste zoom.</li>
-      <li><strong>Computer:</strong> <kbd>Ctrl</kbd> + muiswiel zoomt. Sneltoetsen: <kbd>Ctrl</kbd>+<kbd>+</kbd> en <kbd>Ctrl</kbd>+<kbd>−</kbd> zoomen, <kbd>Ctrl</kbd>+<kbd>0</kbd> past op breedte, <kbd>Ctrl</kbd>+<kbd>G</kbd> gaat naar een pagina, <kbd>Ctrl</kbd>+<kbd>S</kbd> slaat op. Op een Mac gebruik je <kbd>Cmd</kbd>.</li>
+      <li><strong>Computer:</strong> <kbd>Ctrl</kbd> + muiswiel zoomt. Sneltoetsen: <kbd>Ctrl</kbd>+<kbd>+</kbd> en <kbd>Ctrl</kbd>+<kbd>−</kbd> zoomen, <kbd>Ctrl</kbd>+<kbd>0</kbd> past op breedte, <kbd>Ctrl</kbd>+<kbd>G</kbd> gaat naar een pagina, <kbd>Ctrl</kbd>+<kbd>S</kbd> slaat op, <kbd>Ctrl</kbd>+<kbd>F</kbd> zoekt in de tekst. Op een Mac gebruik je <kbd>Cmd</kbd>.</li>
     </ul>
     <p>PdfReader onthoudt per document op welke pagina je was en hoe ver je had ingezoomd.</p>
+
+    <!-- fix-11 -->
+    <h2 id="zoeken">Zoeken in de tekst</h2>
+    <p>Zoek een woord of zinsdeel in het hele document, bijvoorbeeld "eigen risico" in verzekeringsvoorwaarden van 192 pagina's. Zoeken gebeurt <strong>helemaal op je toestel</strong>: er wordt niets verstuurd, het werkt offline en kost niets.</p>
+    <ul>
+      <li><strong>Openen:</strong> tik bovenin op het vergrootglas, kies <span class="knopnaam">⋮ → Zoeken in de tekst</span>, of druk op <kbd>Ctrl</kbd>+<kbd>F</kbd> (Mac: <kbd>Cmd</kbd>+<kbd>F</kbd>) of <kbd>/</kbd>. Op een telefoon komt de zoekbalk onderin, in plaats van de knoppenbalk.</li>
+      <li><strong>Typen:</strong> vanaf 2 tekens zoekt PdfReader vanzelf. De eerste keer leest de app de tekst van het document (<em>Tekst lezen: pagina 37 van 192</em>); treffers verschijnen al terwijl dat loopt. Daarna gaat zoeken direct.</li>
+      <li><strong>Bladeren door treffers:</strong> <span class="knopnaam">↓</span> (volgende) en <span class="knopnaam">↑</span> (vorige), of <kbd>Enter</kbd> / <kbd>Shift</kbd>+<kbd>Enter</kbd>, <kbd>F3</kbd>. De teller toont bijvoorbeeld <em>3 van 17</em>. Na de laatste treffer begint het weer vooraan. De treffers zijn geel gemarkeerd op de pagina, de huidige oranje met een rand en een ▸ in de marge.</li>
+      <li><strong>Lijst:</strong> <span class="knopnaam">Lijst</span> toont alle treffers per pagina, met het dichtstbijzijnde kopje en een stukje tekst eromheen. Tik op een treffer om erheen te gaan.</li>
+      <li><strong>Slim zoeken:</strong> hoofdletters en accenten maken niet uit ("reele" vindt "reëel"). Spaties en streepjes ook niet: "eigen risico" vindt ook "eigenrisico" en "eigen-risico". Woorden die aan het eind van een regel zijn afgebroken worden ook gevonden.</li>
+      <li><strong>Opties</strong> (schuifjes-knop in de zoekbalk): <em>Ook woordvormen</em> (standaard aan) vindt ook meervoud en verkleinwoorden ("uitsluiting" vindt "uitsluitingen", "risico" vindt "risico's"). <em>Ook binnen woorden</em> (standaard aan) vindt een woord ook in samenstellingen ("water" vindt "waterschade"); in de lijst staan hele woorden dan eerst. PdfReader onthoudt deze keuzes, niet je zoektermen.</li>
+      <li><strong>Meerdere woorden:</strong> zonder aanhalingstekens zoekt PdfReader plekken waar alle woorden dicht bij elkaar staan (binnen 30 woorden). Met aanhalingstekens, zoals <em>"tweede vergadering"</em>, moeten de woorden precies zo naast elkaar staan.</li>
+      <li><strong>Sluiten:</strong> <span class="knopnaam">×</span> of <kbd>Esc</kbd>. De markeringen verdwijnen; ze komen nooit in de opgeslagen PDF.</li>
+      <li><strong>Beperkingen:</strong> een gescande PDF (foto's van pagina's) heeft geen doorzoekbare tekst; tekstherkenning (OCR) zit niet in deze app. Tijdens aantekenen is zoeken uitgeschakeld. Bij heel grote documenten (meer dan ongeveer 5 miljoen tekens) is alleen het eerste deel doorzoekbaar.</li>
+    </ul>
 
     <h2 id="aantekenen">4. Aantekenen</h2>
     <p>Tik op <span class="knopnaam">Teken</span> (op de computer: <span class="knopnaam">Aantekenen</span> of toets <kbd>A</kbd>). Onderin (of bovenin op de computer) verschijnt de gereedschapsbalk.</p>
@@ -135,7 +152,7 @@
       <li>De samenvatting wordt bij het document bewaard, zodat je hem de volgende keer direct ziet. Van PDF's met een wachtwoord wordt niets bewaard.</li>
     </ul>
     <h3>Met AI (optioneel)</h3>
-    <p>Wil je een betere, lopende samenvatting, kies dan het tabblad <span class="knopnaam">AI</span>. Daarvoor heb je een eigen API-sleutel nodig. Kies in <span class="knopnaam">⋮ → AI-instellingen</span> de aanbieder:</p>
+    <p>Wil je een betere, lopende samenvatting, kies dan het tabblad <span class="knopnaam">AI</span>. Daarvoor heb je een eigen API-sleutel nodig. Kies in <span class="knopnaam">⋮ → Instellingen</span> de aanbieder:</p>
     <ul>
       <li><strong>Mistral</strong> (standaard): goedkoop: een samenvatting kost meestal minder dan een cent. Mistral vraagt ook bij het Free-plan eerst een tegoed (bijvoorbeeld € 10). Maak een sleutel op <a href="https://console.mistral.ai" target="_blank" rel="noopener noreferrer">console.mistral.ai</a> en zet daar bij <em>Privacy</em> het gebruik voor training uit (dat staat standaard aan). Mistral werkt in de browser en in de Android-app. Meldt de app <em>Geen tegoed bij Mistral</em>, koop dan tegoed op console.mistral.ai bij <em>Facturering</em>.</li>
       <li><strong>Claude</strong> (Anthropic): betaald per gebruik via je eigen Anthropic-account. Maak een aparte sleutel met een lage bestedingslimiet op console.anthropic.com.</li>

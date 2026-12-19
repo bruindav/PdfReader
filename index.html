@@ -6,6 +6,7 @@
 <!-- fix-8: Mistral-plan heet nu Free -->
 <!-- fix-9: verbergen van rekeningnummers, klantnummers en adressen in de AI-toestemming -->
 <!-- fix-10: vinkje "Afbeeldingen meesturen" (standaard aan) in de AI-toestemming; CSP ongewijzigd (img-src blob: data:) -->
+<!-- fix-11: Zoeken in de tekst (kopknop 🔍, zoekbalk, resultatenlijst, markering); ⋮-menu in groepen met Instellingen (tandwiel) apart onderaan -->
 <!-- fix-7: Samenvatting (kopknop, paneel, toestemmingsdialoog, AI-instellingen); CSP connect-src + api.mistral.ai en api.anthropic.com -->
 <html lang="nl">
 <head>
@@ -69,6 +70,14 @@
     <symbol id="i-kopieer" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
     <symbol id="i-delen" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1"/></symbol>
     <symbol id="i-opnieuw" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></symbol>
+    <!-- fix-11 -->
+    <symbol id="i-zoek" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
+    <symbol id="i-tandwiel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.5"/></symbol>
+    <symbol id="i-omhoog" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+    <symbol id="i-omlaag" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-lijst" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
+    <symbol id="i-opties" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+    <symbol id="i-wis" viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7z"/><path d="m12 9 5 6M17 9l-5 6"/></symbol>
     <symbol id="i-oog" viewBox="0 0 24 24"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   </svg>
 
@@ -134,25 +143,40 @@
       </div>
     </div>
 
+    <!-- fix-11: zoeken in de tekst (lokaal) -->
+    <button type="button" id="btn-zoeken" class="knop-icoon btn-zoeken" aria-label="Zoeken in de tekst" title="Zoeken (Ctrl+F)" aria-keyshortcuts="Control+F Meta+F /" aria-expanded="false" aria-controls="zoekbalk" disabled aria-disabled="true">
+      <svg class="icon" aria-hidden="true"><use href="#i-zoek"/></svg><span class="tb-label alleen-desktop">Zoeken</span>
+    </button>
     <!-- fix-7: samenvatting (mobiel icoon in de kop, desktop met label) -->
     <button type="button" id="btn-samenvatting" class="knop-icoon btn-samenvatting" aria-label="Samenvatting van dit document" title="Samenvatting (S)" aria-keyshortcuts="S" aria-haspopup="dialog" aria-expanded="false" aria-controls="samenvatting" disabled aria-disabled="true">
       <svg class="icon" aria-hidden="true"><use href="#i-samenvatting"/></svg><span class="tb-label alleen-desktop">Samenvatting</span>
     </button>
     <!-- fix-5: ⋮-menu met info-pagina's -->
-    <button type="button" id="btn-meer" class="knop-icoon btn-meer" aria-label="Meer: recent geopend, help, privacy en info" aria-haspopup="menu" aria-expanded="false" aria-controls="meermenu" title="Meer">
+    <button type="button" id="btn-meer" class="knop-icoon btn-meer" aria-label="Meer: recent geopend, zoeken, samenvatting, info en instellingen" aria-haspopup="menu" aria-expanded="false" aria-controls="meermenu" title="Meer">
       <svg class="icon" aria-hidden="true"><use href="#i-meer"/></svg>
     </button>
     <div id="meermenu" class="popover meermenu" role="menu" aria-label="Meer" hidden>
-      <!-- fix-6 -->
-      <button type="button" role="menuitem" id="menu-recent" class="menu-recent"><svg class="icon" aria-hidden="true"><use href="#i-recent"/></svg>Recent geopend</button>
-      <!-- fix-7 -->
-      <button type="button" role="menuitem" id="menu-samenvatting" class="menu-recent" disabled><svg class="icon" aria-hidden="true"><use href="#i-samenvatting"/></svg>Samenvatting</button>
-      <button type="button" role="menuitem" id="menu-ai-instellingen" class="menu-recent"><svg class="icon" aria-hidden="true"><use href="#i-ster"/></svg>AI-instellingen</button>
+      <!-- fix-11: drie groepen; Instellingen (tandwiel) apart onderaan, niet meer direct onder Samenvatting -->
+      <div class="menu-groep" role="group" aria-label="Document">
+        <!-- fix-6 -->
+        <button type="button" role="menuitem" id="menu-recent" class="menu-recent"><svg class="icon" aria-hidden="true"><use href="#i-recent"/></svg>Recent geopend</button>
+        <!-- fix-11 -->
+        <button type="button" role="menuitem" id="menu-zoeken" class="menu-recent" disabled><svg class="icon" aria-hidden="true"><use href="#i-zoek"/></svg><span class="menu-tekst">Zoeken in de tekst</span><span class="menu-sneltoets alleen-desktop" aria-hidden="true">Ctrl+F</span></button>
+        <!-- fix-7 -->
+        <button type="button" role="menuitem" id="menu-samenvatting" class="menu-recent" disabled><svg class="icon" aria-hidden="true"><use href="#i-samenvatting"/></svg>Samenvatting</button>
+      </div>
       <div class="menu-scheiding" role="separator"></div>
-      <button type="button" role="menuitem" data-info="help.html">Help</button>
-      <button type="button" role="menuitem" data-info="privacy.html">Privacy</button>
-      <button type="button" role="menuitem" data-info="disclaimer.html">Disclaimer</button>
-      <button type="button" role="menuitem" data-info="help.html#over">Over PdfReader <span class="menu-versie" data-versie></span></button>
+      <div class="menu-groep" role="group" aria-label="Informatie">
+        <button type="button" role="menuitem" data-info="help.html">Help</button>
+        <button type="button" role="menuitem" data-info="privacy.html">Privacy</button>
+        <button type="button" role="menuitem" data-info="disclaimer.html">Disclaimer</button>
+        <button type="button" role="menuitem" data-info="help.html#over">Over PdfReader <span class="menu-versie" data-versie></span></button>
+      </div>
+      <div class="menu-scheiding" role="separator"></div>
+      <div class="menu-groep" role="group" aria-label="Instellingen">
+        <!-- fix-11: was "AI-instellingen" (✦) direct onder Samenvatting; id ongewijzigd -->
+        <button type="button" role="menuitem" id="menu-ai-instellingen" class="menu-recent"><svg class="icon" aria-hidden="true"><use href="#i-tandwiel"/></svg>Instellingen</button>
+      </div>
     </div>
 
     <div id="zoommenu" class="popover" role="menu" aria-label="Zoom kiezen" hidden>
@@ -245,6 +269,43 @@
   <div id="sv-terugbalk" class="sv-terugbalk" hidden>
     <button type="button" id="sv-terug-naar" class="knop knop-primair"><svg class="icon" aria-hidden="true"><use href="#i-terug"/></svg>Terug naar samenvatting</button>
   </div>
+
+  <!-- fix-11: zoekbalk (mobiel onderin in plaats van de actiebalk, desktop zwevend rechtsboven) -->
+  <div id="zoekbalk" class="zoekbalk" role="search" aria-label="Zoeken in de tekst" hidden>
+    <div class="zk-rij zk-rij-veld">
+      <button type="button" id="zk-sluit" class="knop-icoon" aria-label="Zoeken sluiten" title="Sluiten (Esc)"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <div class="zk-veld">
+        <svg class="icon zk-veld-icoon" aria-hidden="true"><use href="#i-zoek"/></svg>
+        <input id="zk-invoer" type="search" maxlength="200" placeholder="Zoek in dit document" aria-label="Zoekterm" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" aria-describedby="zk-teller zk-info">
+        <button type="button" id="zk-wis" class="knop-icoon zk-wis" aria-label="Zoekterm wissen" hidden><svg class="icon" aria-hidden="true"><use href="#i-wis"/></svg></button>
+      </div>
+      <button type="button" id="zk-opties-knop" class="knop-icoon" aria-label="Zoekopties" title="Zoekopties" aria-haspopup="true" aria-expanded="false" aria-controls="zk-opties"><svg class="icon" aria-hidden="true"><use href="#i-opties"/></svg></button>
+    </div>
+    <div class="zk-rij zk-rij-nav">
+      <p id="zk-teller" class="zk-teller"></p>
+      <button type="button" id="zk-vorige" class="knop-icoon" aria-label="Vorige treffer" title="Vorige (Shift+Enter)" aria-keyshortcuts="Shift+Enter Shift+F3" disabled><svg class="icon" aria-hidden="true"><use href="#i-omhoog"/></svg></button>
+      <button type="button" id="zk-volgende" class="knop-icoon" aria-label="Volgende treffer" title="Volgende (Enter)" aria-keyshortcuts="Enter F3" disabled><svg class="icon" aria-hidden="true"><use href="#i-omlaag"/></svg></button>
+      <button type="button" id="zk-lijst-knop" class="knop zk-lijst-knop" aria-label="Lijst met treffers" aria-expanded="false" aria-controls="zoeklijst" disabled><svg class="icon" aria-hidden="true"><use href="#i-lijst"/></svg><span class="zk-lijst-label">Lijst</span></button>
+    </div>
+    <progress id="zk-voortgang" class="zk-voortgang" hidden aria-label="Tekst lezen"></progress>
+    <p id="zk-info" class="zk-info" hidden></p>
+    <div id="zk-opties" class="popover zk-opties" role="group" aria-label="Zoekopties" hidden>
+      <label class="keuze-optie keuze-los" for="zk-vormen"><input type="checkbox" id="zk-vormen" checked> Ook woordvormen <span class="hulp">(meervoud, verkleinwoord)</span></label>
+      <label class="keuze-optie keuze-los" for="zk-binnen"><input type="checkbox" id="zk-binnen" checked> Ook binnen woorden <span class="hulp">("water" vindt "waterschade")</span></label>
+      <p class="hulp zk-opties-hulp">Hoofdletters en accenten maken niet uit.</p>
+    </div>
+    <div id="zk-live" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+  </div>
+  <!-- fix-11: resultatenlijst (mobiel sheet, desktop zijpaneel rechts) -->
+  <aside id="zoeklijst" class="zoeklijst" aria-labelledby="zl-titel" hidden>
+    <div class="zl-kop">
+      <span class="zl-greep" aria-hidden="true"></span>
+      <button type="button" id="zl-terug" class="link zl-terug" hidden><svg class="icon icon-klein" aria-hidden="true"><use href="#i-terug"/></svg>Terug naar samenvatting</button>
+      <h2 id="zl-titel" class="zl-titel" tabindex="-1">Zoekresultaten</h2>
+      <button type="button" id="zl-sluit" class="knop">Sluiten</button>
+    </div>
+    <ul id="zl-lijst" class="zl-lijst" aria-labelledby="zl-titel"></ul>
+  </aside>
 
   <div id="dropoverlay" class="dropoverlay" hidden aria-hidden="true"><p>Laat los om te openen</p></div>
 
@@ -386,7 +447,7 @@
         <li>Open PdfReader en kies "PDF openen". De Bestanden-app toont je recente bestanden bovenaan.</li>
       </ol>
       <h3>Sneltoetsen</h3>
-      <p>Ctrl/Cmd + en − zoomen, Ctrl/Cmd 0 past op breedte, Ctrl/Cmd G gaat naar een pagina, Ctrl/Cmd S slaat op.</p>
+      <p>Ctrl/Cmd + en − zoomen, Ctrl/Cmd 0 past op breedte, Ctrl/Cmd G gaat naar een pagina, Ctrl/Cmd S slaat op. Ctrl/Cmd F of / zoekt in de tekst; Enter/Shift+Enter of F3 gaat naar de volgende/vorige treffer.</p><!-- fix-11 -->
       <h3>Aantekenen</h3>
       <p>A start de tekenmodus. Daarin: V selecteren, P pen, L lijn, O ovaal, R rechthoek, T tekst, K kleur, 1/2/3 lijndikte, Ctrl/Cmd Z ongedaan maken, Ctrl/Cmd Y opnieuw, Delete verwijdert, pijltjes verplaatsen, spatie + slepen schuift, Esc stopt. Op een telefoon teken je met 1 vinger en scroll en zoom je met 2 vingers.</p>
       <h3>Privacy</h3>
@@ -462,10 +523,11 @@
   <dialog id="dlg-ai-instellingen" class="dialoog sheet ai-instellingen" aria-labelledby="ai-inst-titel">
     <form id="form-ai-instellingen" method="dialog" novalidate>
       <div class="dialoog-kop">
-        <h2 id="ai-inst-titel">AI-instellingen</h2>
+        <h2 id="ai-inst-titel">Instellingen</h2><!-- fix-11: was "AI-instellingen" -->
         <button type="button" class="knop-icoon" data-sluit aria-label="Sluiten"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
-      <p class="hulp">AI-samenvatting is optioneel. Zonder sleutel werkt alles behalve de AI-samenvatting.</p>
+      <h3 class="inst-sectie">AI (optioneel)</h3>
+      <p class="hulp">AI is optioneel. Zonder sleutel werkt alles behalve de AI-samenvatting. Zoeken in de tekst werkt altijd, zonder AI.</p>
       <fieldset class="keuze">
         <legend>Aanbieder</legend>
         <label class="keuze-optie"><input type="radio" name="ai-aanbieder" id="ai-aanbieder-mistral" value="mistral" checked> Mistral – goedkoop (standaard)</label>

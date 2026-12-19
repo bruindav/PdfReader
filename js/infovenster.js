@@ -1,4 +1,5 @@
 // fix-5
+// fix-11: menu in groepen; pijltjes en eerste focus slaan uitgeschakelde items over.
 // ⋮-menu en het info-venster: help.html, privacy.html en disclaimer.html openen in een volledig scherm
 // (iframe, zelfde origin) bovenop de app. Zo blijft een geopende PDF open. De terugknop van de
 // browser/Android-app sluit het venster (history.pushState + popstate).
@@ -33,7 +34,7 @@ export function initInfo({ onWis, beforeOpen = () => {} } = {}) {
     menu.style.left = `${Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw))}px`;
     menu.style.top = `${r.bottom + 6}px`;
     btnMeer.setAttribute('aria-expanded', 'true');
-    menu.querySelector('button').focus();
+    (menu.querySelector('button:not(:disabled)') || menu.querySelector('button')).focus();
   }
   function closeMenu(returnFocus = false) {
     if (menu.hidden) return;
@@ -43,7 +44,7 @@ export function initInfo({ onWis, beforeOpen = () => {} } = {}) {
   }
   btnMeer.addEventListener('click', () => { if (menu.hidden) openMenu(); else closeMenu(); });
   menu.addEventListener('keydown', (e) => {
-    const items = [...menu.querySelectorAll('button')];
+    const items = [...menu.querySelectorAll('button:not(:disabled)')];
     const i = items.indexOf(document.activeElement);
     if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }

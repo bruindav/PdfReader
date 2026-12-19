@@ -7,6 +7,8 @@
 // fix-5: ⋮-menu en info-venster (help.html, privacy.html, disclaimer.html), zie infovenster.js.
 // fix-6: "Recent geopend" (laatste 6 PDF's, kopie op dit toestel), zie recent.js; wissen wist ook die lijst.
 // fix-7: Samenvatting (lokaal + optioneel AI), zie summary.js; wissen wist ook bewaarde samenvattingen.
+// fix-11: Zoeken in de tekst (search.js) met gedeelde tekstextractie (doc-text.js) en zoekindex (search-index.js);
+//         ⋮-menu: Instellingen apart onderaan.
 // PdfReader – hoofdmodule: koppelt UI, loader, viewer, aantekeningen, opslaan en service worker.
 import { bus } from './eventbus.js';
 import { loadPdf, LoadError } from './loader.js';
@@ -20,6 +22,9 @@ import { isAndroidApp, initAndroidBridge, AndroidSaveError } from './android-bri
 import { initInfo } from './infovenster.js';
 import { initRecent } from './recent.js';
 import { initSummary } from './summary.js';
+import { DocText } from './doc-text.js'; // fix-11
+import { SearchIndexClient } from './search-index.js'; // fix-11
+import { initSearch } from './search.js'; // fix-11
 
 const $ = (id) => document.getElementById(id);
 
@@ -80,6 +85,9 @@ let doc = null;
 let loadSeq = 0;
 let suppressPref = false;
 let summary = null; // fix-7
+let search = null; // fix-11
+const docText = new DocText(); // fix-11: één tekstextractie per document (Samenvatting + Zoeken)
+const searchIndex = new SearchIndexClient(docText); // fix-11
 
 // ---------- Toestanden ----------
 
@@ -101,6 +109,7 @@ function updateToolbar() {
   annotations.setEnabled(open && !!doc);
   for (const t of els.tellers) setDisabled(t, !open);
   if (summary) summary.updateButton(); // fix-7
+  if (search) search.updateButton(); // fix-11
 
   if (open) {
     const pct = Math.round(viewer.scale * 100);
@@ -214,6 +223,7 @@ async function openBlob(blob, name) {
   }
   suppressPref = false;
   updateToolbar();
+  docText.reset(); searchIndex.reset(); // fix-11: tekst van het vorige document loslaten
   announce(`PDF geopend, ${viewer.pageCount} ${viewer.pageCount === 1 ? 'pagina' : "pagina's"}`);
   bus.emit('document-loaded', { name: fileName, pages: viewer.pageCount, fingerprint: fp });
   annotations.onDocumentLoaded(pdf);
@@ -242,6 +252,7 @@ function showError(code, keepDoc) {
     return;
   }
   annotations.onDocumentClosed();
+  docText.reset(); searchIndex.reset(); // fix-11
   viewer.close();
   doc = null;
   setTitle('');
@@ -669,9 +680,14 @@ summary = initSummary({
   announce,
   openDialog,
   closeMenu: () => info.closeMenu(),
+  docText, // fix-11
 });
 $('menu-samenvatting').addEventListener('click', () => { info.closeMenu(); summary.open(); });
 $('menu-ai-instellingen').addEventListener('click', () => { info.closeMenu(); summary.openSettings(); });
+
+// ---------- fix-11: zoeken in de tekst ----------
+
+search = initSearch({ viewer, index: searchIndex, toast, announce, closeMenu: () => info.closeMenu(), summary });
 
 // ---------- Knoppen openen ----------
 
@@ -868,4 +884,4 @@ takeSharedFile().then((shared) => {
 });
 
 // Voor tests en latere modules (bijv. annotaties).
-window.pdfReader = Object.freeze({ viewer, bus, annotations, recent, summary, ZOOM_MIN, ZOOM_MAX });
+window.pdfReader = Object.freeze({ viewer, bus, annotations, recent, summary, search, ZOOM_MIN, ZOOM_MAX }); // fix-11: search

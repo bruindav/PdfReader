@@ -1,5 +1,6 @@
 // fix-7
 // fix-9: keuze per soort gevoelige gegevens in de AI-toestemming
+// fix-11: tekst via de gedeelde extractie (doc-text.js), samen met Zoeken; niet meer opnieuw lezen per paneel.
 // fix-10: afbeeldingen (grafieken, foto's, scans) zoeken en – met vinkje "Afbeeldingen meesturen", standaard aan –
 //         als JPEG van de pagina meesturen; scans zonder tekst krijgen een AI-samenvatting op basis van de beelden.
 //         Afbeeldingen alleen in het geheugen tijdens het verzoek; nooit bewaard (alleen het aantal).
@@ -9,7 +10,7 @@
 // Veiligheid: alle document- en AI-tekst via textContent (nooit innerHTML); geen links uit AI-uitvoer behalve
 // eigen paginaknoppen; sleutel en documenttekst nooit in logs, meldingen of opslag.
 import { bus } from './eventbus.js';
-import { extractText, readOutline, Cancelled } from './summary-text.js';
+import { readOutline, Cancelled } from './summary-text.js';
 import { ALG_VERSION, hasReadableText } from './summary-core.js';
 import { getSummary, putSummary, clearSummaries } from './summary-store.js';
 import {
@@ -67,7 +68,7 @@ function button(label, cls = 'knop', onClick = null) {
  *          toast:Function, announce:Function, openDialog:Function, closeMenu:Function}} deps
  */
 export function initSummary(deps) {
-  const { viewer, getDoc, confirm, toast, openDialog } = deps;
+  const { viewer, getDoc, confirm, toast, openDialog, docText } = deps; // fix-11: docText (gedeelde extractie)
   const paneel = $('samenvatting');
   const btn = $('btn-samenvatting');
   const tabLokaal = $('sv-tab-lokaal');
@@ -253,7 +254,8 @@ export function initSummary(deps) {
     if (text) return text;
     const my = seq;
     const pdf = viewer.pdf;
-    const pages = await extractText(pdf, { onPage, isCancelled: () => my !== seq || job.cancelled });
+    // fix-11: gedeelde extractie; Zoeken en Samenvatting lezen de tekst samen één keer per document
+    const pages = await docText.load(pdf, { onPage, isCancelled: () => my !== seq || job.cancelled });
     if (my !== seq || job.cancelled) throw new Cancelled();
     text = pages;
     return pages;
