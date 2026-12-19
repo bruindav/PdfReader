@@ -5,6 +5,7 @@
 <!-- fix-9: verbergen per soort gegevens -->
 <!-- fix-10: afbeeldingen van pagina's in de AI-samenvatting (vinkje, standaard aan) -->
 <!-- fix-11: zoeken in de tekst (lokaal, niets bewaard behalve de twee zoekopties) -->
+<!-- fix-12: Vraag het document (wat er bij een vraag wordt verstuurd, vraaggeschiedenis lokaal) -->
 <html lang="nl">
 <head>
   <meta charset="utf-8">
@@ -62,6 +63,7 @@
       <li><strong>Samenvattingen</strong> (in IndexedDB, max. 50): per document de samenvatting die je liet maken (op je toestel en eventueel met AI), zodat je hem later direct terugziet. Nooit de volledige tekst van het document en nooit je API-sleutel. Van PDF's met een wachtwoord wordt geen samenvatting bewaard.</li>
       <li><strong>AI-instellingen</strong> (in localStorage): gekozen aanbieder en model. Je <strong>API-sleutel</strong> wordt standaard versleuteld in IndexedDB onthouden (<em>Onthouden op dit toestel</em>). Vink je dat uit, dan staat hij alleen in het geheugen en is hij weg als je de app sluit (zie <a href="#ai">AI-samenvatting</a>).</li>
       <li><strong>Zoeken in de tekst</strong> (fix-11): gebeurt helemaal op je toestel; er wordt niets verstuurd. De tekst van het document staat tijdens het zoeken alleen in het geheugen (ook in een aparte achtergrondtaak van de app) en is weg zodra je een ander document opent of de app sluit. Zoektermen worden niet bewaard; alleen de keuzes <em>Ook woordvormen</em> en <em>Ook binnen woorden</em> (in localStorage).</li>
+      <li><strong>Vragen en antwoorden</strong> (fix-12, in IndexedDB, max. 30 per document en 50 documenten): bij <em>Vraag het document</em> je vraag, het antwoord van AI, de status, de bronnen (paginanummer en citaat), aanbieder, model, datum en welke paginanummers zijn meegestuurd. Nooit de tekst van het document, nooit afbeeldingen en nooit je API-sleutel. Van PDF's met een wachtwoord wordt niets bewaard. Uitzetten: <strong>⋮ → Instellingen</strong> → <em>Vragen en antwoorden bewaren</em>.</li>
       <li><strong>Voorkeuren</strong> (in localStorage): per document de laatste pagina en zoom, je zoomvoorkeur, de laatst gekozen kleur en dikte, en of je een uitleg al hebt gezien. Geen bestandsnamen of mappen.</li>
       <li><strong>De app zelf</strong> (in de cache van de browser), zodat PdfReader ook zonder internet werkt.</li>
     </ul>
@@ -79,8 +81,17 @@
       <li><strong>Wissen:</strong> <strong>⋮ → Instellingen → Sleutel wissen</strong> haalt de sleutel uit het geheugen en van dit toestel. <strong>Bewaarde samenvattingen wissen</strong> staat in hetzelfde scherm; ze worden ook gewist met <em>Gegevens wissen</em> hieronder en met <em>Recent geopend → Lijst wissen</em>.</li>
     </ul>
 
+    <!-- fix-12 -->
+    <h2 id="vraag">Vraag het document (optioneel)</h2>
+    <ul>
+      <li><strong>Wat wordt verstuurd:</strong> je vraag en de tekst van de pagina's die PdfReader op je toestel heeft gekozen omdat ze het best bij je vraag passen (bij een groot document hoogstens ongeveer 40.000 tekens en 15 pagina's; bij een klein document de hele tekst), met paginanummers. Bij een vervolgvraag ook je vorige twee vragen en antwoorden. Als je dat aanvinkt: afbeeldingen van hoogstens 4 van die pagina's. Rekeningnummers, klantnummers en adressen worden standaard verborgen, ook in je vraag; in afbeeldingen kan dat niet. Niet verstuurd: het PDF-bestand, de bestandsnaam, je aantekeningen en wachtwoorden.</li>
+      <li><strong>Naar wie:</strong> naar Mistral of Anthropic (Claude), met jouw eigen sleutel, rechtstreeks en alleen na <em>Akkoord</em> in de vraag <em>Ben je akkoord dat AI je vraag beantwoordt?</em>. Daarin zie je welke pagina's meegaan. Kies je <em>Niet meer vragen voor vervolgvragen…</em>, dan geldt dat alleen tot je het document sluit en niet als er meer pagina's mee zouden gaan.</li>
+      <li><strong>Veiligheid:</strong> de documenttekst wordt aan AI gegeven als gegevens, niet als opdracht; het antwoord wordt alleen als tekst getoond (geen links of opmaakcode) en citaten worden op je toestel gecontroleerd.</li>
+      <li><strong>Bewaren:</strong> zie <a href="#bewaard">Wat PdfReader op je toestel bewaart</a>. Wissen per vraag, per document, met <em>Bewaarde vragen wissen</em> in Instellingen, of met <em>Gegevens wissen</em> hieronder.</li>
+    </ul>
+
     <h2 id="wissen">Gegevens wissen</h2>
-    <p class="alleen-ingebed">Met deze knop wis je de geschiedenis (laatste pagina en zoom per document), de bewaarde samenvattingen en de lijst <em>Recent geopend</em> met de bewaarde kopieën. Heb je aantekeningen bewaard, dan vraagt PdfReader eerst of die ook weg mogen.</p>
+    <p class="alleen-ingebed">Met deze knop wis je de geschiedenis (laatste pagina en zoom per document), de bewaarde samenvattingen en vragen en de lijst <em>Recent geopend</em> met de bewaarde kopieën. Heb je aantekeningen bewaard, dan vraagt PdfReader eerst of die ook weg mogen.</p>
     <p><button type="button" id="wis-gegevens" class="knop" hidden>Geschiedenis, recente documenten en aantekeningen wissen</button></p>
     <p id="wis-status" class="wis-status alleen-ingebed" role="status"></p>
     <p class="alleen-los">In PdfReader vind je de knop <strong>Gegevens wissen</strong> via het menu <strong>⋮ → Privacy</strong>, of bij <strong>Help → Geschiedenis wissen</strong> op het startscherm. Alleen de recente documenten wissen: <strong>⋮ → Recent geopend → Lijst wissen</strong>.</p>

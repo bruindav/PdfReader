@@ -1,4 +1,6 @@
 // fix-11
+// fix-12: bij geen treffers knop "Stel je vraag aan AI ✦" (alleen met ingestelde sleutel; verstuurt niets) en
+//         markQuote(): citaat uit een antwoord markeren na een sprong vanuit Vraag het document.
 // Module "search": lokaal zoeken in de tekst (offline, gratis). Zoekbalk (mobiel onderin in plaats van de
 // actiebalk, desktop zwevend rechtsboven), teller, vorige/volgende, opties (woordvormen, binnen woorden),
 // resultatenlijst per pagina met context en kopje, markering in de pdf.js-tekstlaag.
@@ -6,7 +8,7 @@
 // document- en zoektekst via textContent / <mark>-elementen (nooit innerHTML), zoektermen nooit bewaard of gelogd.
 import { bus } from './eventbus.js';
 import { getFlag, setFlag } from './storage.js';
-import { parseQuery, buildNorm, matchPage, toOrig, MAX_HITS } from './search-core.js';
+import { parseQuery, buildNorm, matchPage, toOrig, MAX_HITS, locate } from './search-core.js';
 
 const $ = (id) => document.getElementById(id);
 const isMobile = () => matchMedia('(max-width: 719.98px)').matches;
@@ -102,7 +104,7 @@ export function initSearch(deps) {
     if (input.value.trim()) run(true);
   }
 
-  function close({ focus = true, fromPop = false } = {}) {
+  function close({ focus = true, fromPop = false, handover = false } = {}) {
     if (!isOpen()) return;
     clearTimeout(timer);
     closeOptions();
@@ -111,7 +113,8 @@ export function initSearch(deps) {
     document.body.classList.remove('zoeken-open');
     btn.setAttribute('aria-expanded', 'false');
     clearAllMarks();
-    if (pushed && !fromPop && history.state && history.state[STATE]) history.back();
+    // fix-12: bij overdracht aan een ander venster geen history.back() (race met diens pushState)
+    if (pushed && !fromPop && history.state && history.state[STATE]) { if (handover) history.replaceState(null, ''); else history.back(); }
     pushed = false;
     if (focus) (btn.offsetParent ? btn : $('btn-meer')).focus({ preventScroll: true });
   }
@@ -310,7 +313,25 @@ export function initSearch(deps) {
     }
     setNav();
     renderInfo();
+    if (loadedAll && !res.hits.length) offerAsk(q); // fix-12 (na renderInfo, dat #zk-info leegmaakt)
     if (!lijst.hidden) renderList();
+  }
+
+  // fix-12: brug naar Vraag het document (alleen als er een AI-sleutel is; anders alleen de tekst)
+  async function offerAsk(q) {
+    const old = $('zk-vraag-ai');
+    if (old) old.remove();
+    if (!deps.canAsk || !deps.onAsk) return;
+    const my = qseq;
+    let ok = false;
+    try { ok = await deps.canAsk(); } catch { ok = false; }
+    if (!ok || my !== qseq || !isOpen() || (result && result.hits.length)) return;
+    const b = el('button', 'link zk-vraag-ai', 'Stel je vraag aan AI ✦');
+    b.type = 'button';
+    b.id = 'zk-vraag-ai';
+    b.addEventListener('click', () => { const term = q; close({ focus: false, handover: true }); deps.onAsk(term); });
+    info.hidden = false;
+    info.append(b);
   }
 
   function updateCounter() {
@@ -683,11 +704,32 @@ export function initSearch(deps) {
     updateButton();
   });
 
+  // fix-12: citaat markeren (na sprong vanuit een antwoord); verdwijnt bij de volgende zoekopdracht/sluiten
+  async function markQuote(pg, quote) {
+    const div = await viewer.whenTextLayer(pg);
+    if (!div || !quote) return;
+    for (const p of marked) clearMarks(viewer.textLayerOf(p));
+    marked.clear();
+    const nodes = textNodesOf(div);
+    const norm = buildNorm(nodes.map((n) => n.data).join('\n'));
+    const frag = String(quote).split(/\s*(?:…|\.\.\.)\s*/).filter((f) => f.trim()).sort((a, b) => b.length - a.length)[0] || '';
+    const r = locate(norm, frag);
+    if (!r) return;
+    const ms = wrapRanges(div, [toOrig(norm, r[0], r[1])])[0];
+    marked.add(pg);
+    if (!ms.length) return;
+    for (const m of ms) m.classList.add('zoek-huidig');
+    ms[0].setAttribute('aria-label', `Gevonden: ${ms.map((m) => m.textContent).join(' ').slice(0, 200)}`);
+    ms[0].tabIndex = -1;
+    ms[0].scrollIntoView({ block: 'center' });
+    ms[0].focus({ preventScroll: true });
+  }
+
   setNav();
   updateButton();
 
   return {
-    open, close, updateButton,
+    open, close, updateButton, markQuote,
     get isOpen() { return isOpen(); },
     get state() { return { query: lastQuery, total: result ? result.total : 0, current: cur, loaded: loadedAll }; },
   };

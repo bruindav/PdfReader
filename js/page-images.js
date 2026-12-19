@@ -9,6 +9,7 @@
 import { pdfjsLib } from './loader.js';
 import { Cancelled } from './summary-text.js';
 
+// fix-12: detectImages kan ook alleen bepaalde pagina's bekijken (pages), voor Vraag het document.
 export const IMAGE_MAX_SIDE = 1500;
 export const IMAGE_QUALITY = 0.75;
 export const MIN_IMAGE_SHARE = 0.01; // kleiner dan 1% van de pagina: logo/icoon, negeren
@@ -94,11 +95,15 @@ export function renderSize(w, h, maxSide = IMAGE_MAX_SIDE) {
  * @returns {Promise<Array<{page:number, coverage:number, textChars:number, scan:boolean, w:number, h:number}>>}
  *   alleen relevante pagina's; w/h = afmetingen van de JPEG die gemaakt zou worden.
  */
-export async function detectImages(pdf, { textChars = () => 0, onPage = () => {}, isCancelled = () => false, maxPages = Infinity } = {}) {
+export async function detectImages(pdf, { textChars = () => 0, onPage = () => {}, isCancelled = () => false, maxPages = Infinity, pages = null } = {}) {
   const OPS = pdfjsLib.OPS;
-  const total = Math.min(pdf.numPages, maxPages);
+  const list = Array.isArray(pages)
+    ? pages.filter((n) => Number.isInteger(n) && n >= 1 && n <= pdf.numPages)
+    : Array.from({ length: Math.min(pdf.numPages, maxPages) }, (_, k) => k + 1);
+  const total = list.length;
   const out = [];
-  for (let i = 1; i <= total; i++) {
+  for (let k = 0; k < total; k++) {
+    const i = list[k];
     if (isCancelled()) throw new Cancelled();
     try {
       const page = await pdf.getPage(i);
@@ -118,7 +123,7 @@ export async function detectImages(pdf, { textChars = () => 0, onPage = () => {}
       if (e instanceof Cancelled) throw e;
       // Pagina niet te lezen: overslaan.
     }
-    onPage(i, total);
+    onPage(k + 1, total);
   }
   return out;
 }

@@ -7,6 +7,7 @@
 <!-- fix-8 -->
 <!-- fix-10 -->
 <!-- fix-11 -->
+<!-- fix-12 -->
 # PdfReader
 
 Een rustige, reclamevrije PDF-lezer die in de browser draait: **https://bruindav.github.io/PdfReader/**
@@ -22,6 +23,7 @@ Een rustige, reclamevrije PDF-lezer die in de browser draait: **https://bruindav
 - **Recent geopend** (fix-6): de laatste 6 geopende PDF's staan op het startscherm (miniatuur, naam, datum, aantal pagina's) en via ⋮ → *Recent geopend* als er al een document open is. PdfReader bewaart een **kopie van het bestand alleen op dit toestel**, zodat ook PDF's uit een bank-app (waarvan de leesrechten verlopen) later weer opengaan, ook offline en in de Android-app. Per document *Uit lijst verwijderen*, *Lijst wissen*, en schakelaar *Recente documenten onthouden* (standaard aan; uitzetten wist de lijst). Bij PDF's met wachtwoord wordt alleen het versleutelde origineel bewaard (geen miniatuur, nooit het wachtwoord). Aantekeningen komen bij heropenen terug.
 - **Samenvatting** (fix-7): knop bovenin (of ⋮ → *Samenvatting*, sneltoets S). Tabblad *Op je toestel*: zonder AI en zonder netwerk – documenttype, kerngegevens (datums, bedragen, IBAN gemaskeerd, kenmerken), kopjes en belangrijkste zinnen, elk met paginasprong; bewaard per document. Tabblad *AI* (optioneel): **Mistral** (standaard, gratis plan "Free") of **Claude** (Anthropic, betaald), met eigen API-sleutel (⋮ → *Instellingen*) en toestemming per document. Vanaf fix-10 leest de AI ook **afbeeldingen** (grafieken, foto's, tabellen als plaatje, scans): vinkje *Afbeeldingen meesturen* in de toestemming (standaard aan); scans zonder tekst krijgen zo toch een AI-samenvatting.
 - **Zoeken in de tekst** (fix-11): vergrootglas bovenin, ⋮ → *Zoeken in de tekst*, Ctrl/Cmd+F of `/`. Lokaal en offline: accent- en hoofdletterongevoelig, spatie/streepje-neutraal ("eigen risico" = "eigenrisico" = "eigen-risico"), afgebroken woorden, optioneel woordvormen (meervoud/verkleinwoord) en binnen samenstellingen, zinsdeel tussen aanhalingstekens, meerdere woorden binnen 30 woorden. Teller, vorige/volgende (Enter/Shift+Enter, F3), resultatenlijst per pagina met kopje en context, markering in de tekstlaag (huidige treffer oranje met ▸). Het ⋮-menu staat in groepen; *Instellingen* (tandwiel, voorheen *AI-instellingen*) staat apart onderaan.
+- **Vraag het document** (fix-12): tabblad *Vraag ✦* naast *Samenvatting* (kopknop *Samenvatting en vragen*, ⋮ → *Vraag het document*, sneltoets Q, of *Stel je vraag aan AI ✦* bij geen zoektreffers). Lokale selectie (klein document < 60.000 tekens helemaal, anders max. ~40.000 tekens / 15 pagina's via BM25 + synoniemen + begripsomschrijvingen), toestemming per vraag met paginalijst, kosten, maskeren (ook de vraag) en max. 4 afbeeldingen; antwoord als JSON met status, bronnen (pagina + letterlijk citaat), lokaal gecontroleerd; *Ruimer zoeken*, *Zoek zelf*, vervolgvragen (2 beurten context), geschiedenis per document (lokaal, wisbaar).
 - Aantekeningen worden automatisch op je toestel bewaard (per document, in IndexedDB; geen PDF-inhoud) en komen terug als je dezelfde PDF opnieuw opent.
 - Opslaan **met aantekeningen** (echte PDF-annotaties, zichtbaar in elke PDF-app, optioneel vastgezet in de pagina) of het **origineel** (byte-voor-byte ongewijzigd). Werkt ook bij beveiligde PDF's zoals bankafschriften.
 
@@ -154,6 +156,14 @@ Na het maken wordt het resultaat altijd met pdf.js opnieuw geopend ter controle;
 - `js/search-worker.js` + `js/search-index.js`: index in een Web Worker (`worker-src 'self'`), met dezelfde code in de hoofdthread als reserve. `js/synoniemen.js`: meegebundelde lijst (voor fix-12).
 - `js/search.js`: zoekbalk, teller, opties (localStorage `zoeken`, alleen de twee keuzes), resultatenlijst (max. 500), markering met `<mark>` in de pdf.js-tekstlaag (tekstknopen splitsen, nooit innerHTML), opnieuw toegepast bij lazy rendering (`page-rendered`). `viewer.js` kreeg `textLayerOf(n)` en `whenTextLayer(n)`.
 - CSP ongewijzigd. Android-code ongewijzigd (geen nieuwe APK nodig).
+
+### Vraag het document (fix-12)
+- `js/qa.js` (tabblad, stroom, weergave), `js/qa-store.js` (IndexedDB `pdfreader-qa`, nooit documenttekst/sleutel), `js/ai-consent.js` (toestemmingsdialoog, gedeeld met de AI-samenvatting – tekst daarvan ongewijzigd).
+- `ai-client.js`: `QA_PROMPT` (alleen meegestuurde tekst, documenttekst = gegevens, JSON-formaat), `buildQaUser` (`<eerdere_beurten>`, `<document>`, `<vraag>`; tags in documenttekst/vraag worden `[tag]`), `askWithAi` (één verzoek, max. 1000 tokens; Mistral temperatuur 0,1 + `response_format: json_object`), `parseQaAnswer` (codeblok/omringende tekst weg, velden gevalideerd en begrensd; ongeldige JSON → tekst zonder bronnen).
+- Selectie en citaatcontrole in `search-core.js` (`SearchIndex.select`, `verifyQuote`: letterlijk, ≥ 90% aaneengesloten, of alle woorden in volgorde binnen 1,3× de lengte). Paginalinks alleen naar meegestuurde pagina's binnen 1..aantal pagina's.
+- Scans: alleen met een vision-model, gebruiker kiest max. 8 pagina's (afbeeldingen).
+- Bekende beperking: bij Claude wordt geen temperatuur of JSON-modus meegegeven (alleen de prompt); de app parset robuust met terugval.
+- CSP en Android-code ongewijzigd.
 
 ### Schermindeling op telefoons (fix-5)
 

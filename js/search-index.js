@@ -1,4 +1,5 @@
 // fix-11
+// fix-12: select() (passages voor een vraag) en headings().
 // Module "search-index": gedeelde zoekindex per document. Voedt de Web Worker (search-worker.js) met pagina's uit
 // de gedeelde extractie (doc-text.js); lukt een worker niet, dan dezelfde code in de hoofdthread (search-core.js).
 import { SearchIndex } from './search-core.js';
@@ -85,7 +86,13 @@ export class SearchIndexClient {
   }
 
   #call(type, payload) {
-    if (this.local) return Promise.resolve(type === 'info' ? this.local.info() : this.local.search(payload.query, payload.opts));
+    if (this.local) {
+      const L = this.local;
+      if (type === 'info') return Promise.resolve(L.info());
+      if (type === 'select') return Promise.resolve(L.select(payload.question, payload.opts)); // fix-12
+      if (type === 'headings') return Promise.resolve(payload.pages.map((pg) => [pg, L.headingAt(pg, Number.MAX_SAFE_INTEGER)])); // fix-12
+      return Promise.resolve(L.search(payload.query, payload.opts));
+    }
     if (!this.worker) return Promise.reject(new Error('geen index'));
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
@@ -97,4 +104,10 @@ export class SearchIndexClient {
 
   search(query, opts) { return this.#call('search', { query: String(query || '').slice(0, 200), opts }); }
   info() { return this.#call('info', {}); }
+  /** fix-12: lokale selectie van passages voor een vraag. opts.skip = Set/Array van al verstuurde passage-id's. */
+  select(question, opts = {}) {
+    return this.#call('select', { question: String(question || '').slice(0, 1500), opts: { ...opts, skip: [...(opts.skip || [])] } });
+  }
+  /** fix-12: Map(pagina → kopje). */
+  async headings(pages) { return new Map(await this.#call('headings', { pages: [...pages] })); }
 }
