@@ -113,7 +113,8 @@ const VOW = 'aeiouy';
 /** Lichte Nederlandse stemmer voor één genormaliseerd woord. */
 export function stemWord(w) {
   if (!w || w.length <= 3 || /\d/.test(w)) return w;
-  let s = w;
+  // fix-11: drie gelijke klinkers (reëel → reeel) terug naar twee, zodat reële en reëel dezelfde stam krijgen
+  let s = w.replace(/([aeiou])\1\1/g, '$1$1');
   for (const d of DIM) {
     if (s.endsWith(d) && s.length - d.length >= 3) return undouble(s.slice(0, -d.length));
   }
@@ -122,6 +123,8 @@ export function stemWord(w) {
     const p = s[s.length - 2];
     if ('eoy'.includes(p) || /[aeiou][rlmn]s$/.test(s) || (p === 'a' && s.length >= 6)) s = s.slice(0, -1);
   }
+  // fix-11: buigings-e weglaten (reële → reel, grote → grot; variants() voegt grot → groot toe)
+  if (s.length >= 5 && s.endsWith('e') && !s.endsWith('ee') && !s.endsWith('ie')) s = undouble(s.slice(0, -1));
   return s;
 }
 function undouble(s) {
@@ -137,6 +140,14 @@ export function variants(w) {
   // zaken → zak → zaak (klinker verdubbelen)
   const m = /(^|[^aeiouy])([aeou])([bcdfgklmnprstvz])$/.exec(s);
   if (m && s !== w && s.length >= 3) out.add(s.slice(0, -1) + m[2] + m[3]);
+  // fix-11: trema-woorden (reëel, ideeën, zeeën) staan na normaliseren met drie e's in de tekst
+  for (const x of [...out]) {
+    let i = x.indexOf('ee');
+    while (i >= 0 && out.size < 12) {
+      if (x[i + 2] !== 'e') out.add(x.slice(0, i) + 'eee' + x.slice(i + 2));
+      i = x.indexOf('ee', i + 1);
+    }
+  }
   return [...out].filter((x) => x.length >= 2);
 }
 
