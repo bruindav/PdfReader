@@ -104,7 +104,8 @@ export function checkSources(bronnen, sentTexts, sent, numPages, scan = false) {
     }
     if (!valid) { out.note = p == null ? 'geen pagina' : 'onbekende pagina'; return out; }
     if (sent.has(p)) {
-      out.link = p;
+      // fix-12: niet teruggevonden citaat krijgt geen paginaknop (wel bij scans en bronnen zonder citaat)
+      out.link = (b.citaat && !scan) ? null : p;
       out.verified = scan ? 'scan' : 'nee';
       if (b.citaat) out.note = scan ? 'kan niet worden gecontroleerd (scan)' : 'niet letterlijk teruggevonden';
     } else {

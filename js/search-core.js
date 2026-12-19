@@ -658,13 +658,49 @@ export function verifyQuote(quote, statedPage, pages) {
       last = r;
       from = r[1];
     }
-    if (ok && first) {
+    if (ok && first && sameMeaning(norm, first[0], last[1], quote)) {
       const [s] = toOrig(norm, first[0], first[0] + 1);
       const [, e] = toOrig(norm, last[1] - 1, last[1]);
       return { found: true, page: pg, s, e, comp: norm.comp.slice(first[0], last[1]) };
     }
   }
   return { found: false, page: null };
+}
+
+// fix-12: een tolerant gevonden citaat (of één met '…') mag geen ontkenning, voorbehoud of ander getal
+// weglaten of toevoegen t.o.v. de documenttekst ("is verzekerd" ≠ "is niet verzekerd").
+const MEANING = new Set(['niet', 'geen', 'nooit', 'niets', 'niemand', 'nergens', 'uitgesloten', 'uitsluiting', 'behalve',
+  'uitgezonderd', 'tenzij', 'zonder', 'alleen', 'uitsluitend', 'slechts', 'maximaal', 'minimaal', 'hoogstens', 'tenminste',
+  'minder', 'meer', 'boven', 'onder', 'vervalt', 'vervallen', 'nietig', 'ongeldig']);
+function spanWords(norm, cs, ce) {
+  const out = [];
+  let cur = '';
+  for (let i = cs; i < ce; i++) {
+    if (norm.ws[i] === 1 && cur) { out.push(cur); cur = ''; }
+    cur += norm.comp[i];
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+function meaningKeys(words) {
+  const keys = new Map();
+  for (const w of words) {
+    if (MEANING.has(w)) keys.set(w, (keys.get(w) || 0) + 1);
+    const digits = w.match(/\d+/g);
+    if (digits) for (const d of digits) keys.set('#' + d, (keys.get('#' + d) || 0) + 1);
+  }
+  return keys;
+}
+function sameMeaning(norm, cs, ce, quote) {
+  if (!norm.ws) return true;
+  // span begint midden in een woord? neem het hele woord mee
+  let a = cs; while (a > 0 && norm.ws[a] !== 1) a--;
+  let b = ce; while (b < norm.len && norm.ws[b] !== 1) b++;
+  const doc = meaningKeys(spanWords(norm, a, b));
+  const q = meaningKeys(String(quote).split(/[\s…]+/).map(foldText).filter(Boolean));
+  if (doc.size !== q.size) return false;
+  for (const [k, n] of doc) if (q.get(k) !== n) return false;
+  return true;
 }
 
 function locateIn(norm, frag, from, strict) {
