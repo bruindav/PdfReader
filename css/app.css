@@ -5,6 +5,7 @@
 /* fix-7: Samenvatting (kopknop, paneel/zijpaneel, tabbladen, badges, toestemming, AI-instellingen) */
 /* fix-10: vinkje "Afbeeldingen meesturen" in de AI-toestemming, scan-uitleg in de AI-kaart */
 /* fix-12: paneeltabs Samenvatting | Vraag, segmentknop lokaal/AI, vraagtab, toestemming (pagina's, sessie) */
+/* fix-13: ⋮ Hernoemen/Verwijderen (rood), uitleg bij uitgeschakelde items, hernoem- en verwijderdialoog */
 /* fix-11: zoekknop, zoekbalk, resultatenlijst, markering in de tekstlaag, ⋮-menu in groepen (items ≥ 56px) */
 /* PdfReader – stijlen. Geen externe fonts, geen inline styles (CSP). */
 
@@ -1228,3 +1229,19 @@ button.qa-p:hover { background: color-mix(in srgb, var(--accent) 10%, transparen
 .ai-tm-paginas > summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); cursor: pointer; }
 .ai-tm-paginas-lijst { margin: 0; padding-left: 1.2em; font-size: 15px; max-height: 12rem; overflow-y: auto; }
 .zk-vraag-ai { margin-left: 8px; font-size: 14px; min-height: 44px; }
+
+/* fix-13: hernoemen en verwijderen (alleen Android-app) */
+.meermenu .menu-scheiding-licht { margin: 4px 16px; opacity: .6; }
+.meermenu .menu-gevaar, .meermenu .menu-gevaar .icon { color: var(--danger); }
+.menu-uitleg { margin: 2px 16px 8px; font-size: 14px; line-height: 1.4; color: var(--text-muted); max-width: 300px; }
+.hern-suggestie-rij { margin: 4px 0 8px; }
+.hern-suggestie-rij .hulp { margin: 0 0 6px; }
+.hern-suggestie { overflow-wrap: anywhere; max-width: 100%; }
+.verw-naam { font-weight: 600; overflow-wrap: anywhere; margin: 0 0 8px; }
+.verw-tip { margin: 8px 0; padding: 8px 12px; border-left: 4px solid var(--accent); background: var(--tool-bg); border-radius: 6px; }
+.verw-tip .hulp { margin: 0 0 4px; }
+.verw-tip .link { min-height: 44px; }
+.dialoog .verw-wis-rij { font-size: 15px; margin: 8px 0; }
+.knop-gevaar { background: var(--danger); color: #FFFFFF; border-color: var(--danger); font-weight: 600; }
+.knop-gevaar:hover:not(:disabled) { filter: brightness(.92); }
+@media (prefers-color-scheme: dark) { .knop-gevaar { color: #3B0B08; } }

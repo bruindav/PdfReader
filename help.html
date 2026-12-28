@@ -7,6 +7,7 @@
 <!-- fix-10: AI-samenvatting leest ook afbeeldingen (grafieken, foto's, scans) -->
 <!-- fix-11: sectie Zoeken in de tekst; ⋮-menu met Instellingen onderaan -->
 <!-- fix-12: sectie Vraag het document -->
+<!-- fix-13: Hernoemen en verwijderen (alleen in de Android-app) -->
 <html lang="nl">
 <head>
   <meta charset="utf-8">
@@ -51,6 +52,7 @@
         <li><a href="#vraag">Vraag het document</a></li>
         <li><a href="#installeren">Installeren als app</a></li>
         <li><a href="#apk">Android-app (APK)</a></li>
+        <li><a href="#hernoemen">Hernoemen en verwijderen</a></li>
         <li><a href="#vragen">Veelgestelde vragen</a></li>
         <li><a href="#over">Over PdfReader</a></li>
       </ol>
@@ -230,6 +232,17 @@
       <li>Bij elke wijziging op de hoofdversie (<code>main</code>) bouwt GitHub een nieuwe, ondertekende APK en zet die onder <a href="https://github.com/bruindav/PdfReader/releases" target="_blank" rel="noopener noreferrer">Releases</a>. De downloadlink hierboven wijst altijd naar de nieuwste.</li>
       <li>Zelf een nieuwe bouw starten: open de repository op GitHub → <strong>Actions</strong> → <strong>Android-app</strong> → <strong>Run workflow</strong>. Na een paar minuten staat de APK onder het onderdeel <em>Artifacts</em> van die bouw (als zip, met daarin de APK).</li>
       <li>Een test-APK van een fix-branch staat op dezelfde manier onder <strong>Actions</strong> bij de bouw van die branch.</li>
+    </ul>
+    <!-- fix-13 -->
+    <h3 id="hernoemen">Hernoemen en verwijderen</h3>
+    <p>Alleen in de Android-app. Handig voor PDF's met een cryptische naam, of die weg kunnen zodra je ziet wat het is. Het gaat altijd om de PDF die je nu open hebt.</p>
+    <ul>
+      <li><span class="knopnaam">⋮ → Hernoemen</span>: typ een nieuwe naam of tik op het voorstel uit de samenvatting (bijvoorbeeld <em>2025-12 Polderbank Jaaroverzicht</em>). Tekens als / : * ? kunnen niet in een bestandsnaam en worden vervangen door een streepje.</li>
+      <li><span class="knopnaam">⋮ → Verwijderen</span>: het bestand wordt van je telefoon verwijderd. Dit kan niet ongedaan worden. Standaard worden ook je aantekeningen, de samenvatting en je vragen in PdfReader gewist. Wil je je aantekeningen bewaren? Sla de PDF dan eerst op met aantekeningen.</li>
+      <li>Dit werkt voor PDF's die je opent met <span class="knopnaam">PDF openen</span> in PdfReader of vanuit <em>Mijn bestanden</em>.</li>
+      <li>Het werkt niet voor PDF's die je vanuit een andere app opent, zoals je bank-app of e-mail: die horen bij die app. Kies dan <span class="knopnaam">Kopie opslaan met nieuwe naam</span>, of sla de PDF op en open hem daarna via <span class="knopnaam">PDF openen</span>.</li>
+      <li>Ook een document uit <em>Recent geopend</em> is een kopie in PdfReader; open het bestand zelf opnieuw om het te hernoemen of te verwijderen.</li>
+      <li>Op de website en in de web-app op je beginscherm kan dit niet.</li>
     </ul>
     <h3>Problemen</h3>
     <ul>

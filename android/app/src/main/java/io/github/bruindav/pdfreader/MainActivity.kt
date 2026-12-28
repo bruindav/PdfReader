@@ -16,6 +16,12 @@
 //        headers, geen redirects, time-outs, begrensde grootte; sleutel/tekst/antwoord worden nooit gelogd.
 //        Reden: api.mistral.ai staat browserverzoeken (CORS) niet aantoonbaar toe. Plus 'share-text' (samenvatting
 //        delen via het Android-deelmenu). 'hello' meldt http:true zodat de web-app weet dat dit kan.
+// fix-13: het HUIDIGE document hernoemen en verwijderen ('file-rename'/'file-delete'). De app onthoudt de bron-URI
+//         van het laatst doorgegeven document en geeft in 'file-begin' mee of dat kan (canRename/canDelete/reason).
+//         Alleen voor die ene URI (de web-app noemt alleen het fileId, nooit een URI), alleen via
+//         DocumentsContract (document-URI met FLAG_SUPPORTS_RENAME/DELETE en schrijfrecht). Bij de eigen
+//         bestandskiezer wordt persistable lees+schrijfrecht gevraagd (alleen voor het huidige document; oude rechten
+//         worden losgelaten). Naam wordt hier opnieuw gecontroleerd. 'hello' meldt fileOps:true.
 // PdfReader voor Android: een WebView-schil rond de web-app op https://bruindav.github.io/PdfReader/.
 // - Verschijnt in "Openen met" en "Delen" voor PDF's en kan standaard-PDF-app worden.
 // - Geeft de bytes van het gekozen bestand door aan de web-app via een berichtenbrug
@@ -28,6 +34,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
@@ -115,7 +122,28 @@ class MainActivity : ComponentActivity() {
         const val AI_MAX_RESPONSE = 1024 * 1024 // bytes
         const val AI_CONNECT_TIMEOUT = 15_000
         const val AI_MAX_TIMEOUT = 180_000
+
+        // fix-13: hernoemen
+        const val MAX_NAME = 200
+        private val BAD_NAME_CHARS = Regex("[/\\\\:*?\"<>|\\u0000-\\u001f\\u007f]")
+
+        /** fix-13: geldige nieuwe bestandsnaam of null. Geen pad, geen besturingstekens, ≤ 200 tekens, eindigt op .pdf. */
+        fun validRenameName(raw: String): String? {
+            val name = raw.trim()
+            if (name.length > MAX_NAME || name.length < 5) return null
+            if (!name.lowercase().endsWith(".pdf")) return null
+            if (BAD_NAME_CHARS.containsMatchIn(name)) return null
+            val base = name.dropLast(4).trim()
+            if (base.isEmpty() || base.all { it == '.' }) return null
+            return name
+        }
     }
+
+    /** fix-13: het document dat de web-app nu toont (laatst volledig doorgegeven via file-end). */
+    private class CurrentDoc(val id: Int, val uri: Uri, val name: String)
+
+    /** fix-13: wat met dat document mag. reason: ok | other-app | read-only | unknown */
+    private class Caps(val canRename: Boolean, val canDelete: Boolean, val reason: String)
 
     /** Een PDF die de web-app naar ons stuurt om op te slaan of te delen. */
     private class Upload(
@@ -151,6 +179,8 @@ class MainActivity : ComponentActivity() {
     private var awaitingSave: PendingSave? = null
     private val pendingResults = mutableListOf<JSONObject>() // wachten op 'ready' van de web-app
     private var chooserCallback: ValueCallback<Array<Uri>>? = null
+    private var currentDoc: CurrentDoc? = null // fix-13: alleen op de hoofdthread
+    @Volatile private var persistedUri: Uri? = null // fix-13: alleen op io gewijzigd
     private var mainFrameError = false
     private var warnedOldWebView = false
 
@@ -205,13 +235,20 @@ class MainActivity : ComponentActivity() {
             }
         })
 
-        if (savedInstanceState == null) handleIntent(intent)
+        if (savedInstanceState == null) {
+            releaseAllPersisted() // fix-13: koude start – er is geen geopend document meer
+            handleIntent(intent)
+        } else {
+            // fix-13: een bestand dat nog op 'ready' wachtte niet kwijtraken (ook na hernoemen bijgewerkt).
+            savedInstanceState.getString("wachtendBestand")?.let { pendingUri = Uri.parse(it) }
+        }
         webView.loadUrl(START_URL)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         awaitingSave?.let { outState.putString("wachtendeOpslag", it.toJson().toString()) }
+        pendingUri?.let { outState.putString("wachtendBestand", it.toString()) } // fix-13
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -487,7 +524,12 @@ class MainActivity : ComponentActivity() {
             cb.onReceiveValue(uri?.let { arrayOf(it) })
             return
         }
-        if (uri != null) deliverOrQueue(uri)
+        if (uri != null) {
+            // fix-13: eigen bestandskiezer – blijvend lees- en (indien mogelijk) schrijfrecht vragen, zodat
+            // hernoemen/verwijderen ook werkt. FIFO op io: dit gebeurt vóór het lezen in readAndSend.
+            io.execute { takePersisted(uri) }
+            deliverOrQueue(uri)
+        }
     }
 
     /** Bewaart het bestand tot de web-app "ready" heeft gemeld (koude start), of stuurt het direct. */
@@ -558,10 +600,15 @@ class MainActivity : ComponentActivity() {
             }
             val meta = queryMeta(uri)
             if (meta.size > MAX_BYTES) { fail("too-big"); return }
+            val caps = queryCaps(uri) // fix-13
             val input: InputStream = contentResolver.openInputStream(uri) ?: run { fail("missing"); return }
             input.use { ins ->
                 onMain {
-                    postJson(proxy, JSONObject().put("type", "file-begin").put("id", id).put("name", meta.name).put("size", meta.size))
+                    postJson(
+                        proxy,
+                        JSONObject().put("type", "file-begin").put("id", id).put("name", meta.name).put("size", meta.size)
+                            .put("canRename", caps.canRename).put("canDelete", caps.canDelete).put("reason", caps.reason), // fix-13
+                    )
                 }
                 val buf = ByteArray(CHUNK)
                 var total = 0L
@@ -574,8 +621,13 @@ class MainActivity : ComponentActivity() {
                     onMain { postBytes(proxy, id, chunk) }
                     if (n < buf.size) break
                 }
-                onMain { postJson(proxy, JSONObject().put("type", "file-end").put("id", id)) }
+                onMain {
+                    currentDoc = CurrentDoc(id, uri, meta.name) // fix-13
+                    postJson(proxy, JSONObject().put("type", "file-end").put("id", id))
+                }
             }
+            // fix-13: blijvend recht alleen voor het huidige document houden.
+            persistedUri?.let { old -> if (old != uri) releasePersisted(old) }
         } catch (e: SecurityException) {
             fail("missing")
         } catch (e: FileNotFoundException) {
@@ -639,7 +691,7 @@ class MainActivity : ComponentActivity() {
             "ready" -> {
                 replyProxy = proxy
                 abortUpload()
-                postJson(proxy, JSONObject().put("type", "hello").put("v", 1).put("binary", binarySupported).put("http", true))
+                postJson(proxy, JSONObject().put("type", "hello").put("v", 1).put("binary", binarySupported).put("http", true).put("fileOps", true)) // fix-13: fileOps
                 flushResults()
                 flushPending()
             }
@@ -667,6 +719,169 @@ class MainActivity : ComponentActivity() {
             "http-request" -> onHttpRequest(msg, proxy) // fix-7
             "http-abort" -> httpCalls.remove(msg.optInt("id", -1))?.cancel(true) // fix-7
             "share-text" -> onShareText(msg) // fix-7
+            "file-rename" -> onFileRename(msg, proxy) // fix-13
+            "file-delete" -> onFileDelete(msg, proxy) // fix-13
+        }
+    }
+
+    // ---------------------------------------------------------------- fix-13: hernoemen en verwijderen
+
+    /** Draait op io. Mag het document hernoemd/verwijderd worden? Alleen document-URI's met schrijfrecht. */
+    private fun queryCaps(uri: Uri): Caps {
+        try {
+            if (uri.scheme != "content") return Caps(false, false, "other-app")
+            if (!DocumentsContract.isDocumentUri(this, uri)) return Caps(false, false, "other-app")
+            val write = checkCallingOrSelfUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) ==
+                PackageManager.PERMISSION_GRANTED
+            if (!write) return Caps(false, false, "other-app")
+            var flags = 0
+            contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val i = c.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS)
+                    if (i >= 0 && !c.isNull(i)) flags = c.getInt(i)
+                }
+            }
+            val rename = (flags and DocumentsContract.Document.FLAG_SUPPORTS_RENAME) != 0
+            val delete = (flags and DocumentsContract.Document.FLAG_SUPPORTS_DELETE) != 0
+            return Caps(rename, delete, if (rename || delete) "ok" else "read-only")
+        } catch (e: Exception) {
+            Log.w(TAG, "Mogelijkheden van document onbekend: ${e.javaClass.simpleName}")
+            return Caps(false, false, "unknown")
+        }
+    }
+
+    /** Draait op io. */
+    private fun takePersisted(uri: Uri) {
+        val rw = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        try {
+            contentResolver.takePersistableUriPermission(uri, rw)
+            persistedUri = uri
+            return
+        } catch (e: SecurityException) {
+            // Geen schrijfrecht beschikbaar: dan alleen lezen (hernoemen/verwijderen kan dan niet).
+        }
+        try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            persistedUri = uri
+        } catch (e: SecurityException) {
+            // Aanbieder geeft geen blijvend recht: het tijdelijke recht van de kiezer geldt.
+        }
+    }
+
+    /** Draait op io. */
+    private fun releasePersisted(uri: Uri) {
+        try {
+            contentResolver.releasePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (e: SecurityException) {
+            // al ingetrokken (bijv. door hernoemen/verwijderen)
+        }
+        if (persistedUri == uri) persistedUri = null
+    }
+
+    private fun releaseAllPersisted() {
+        io.execute {
+            try {
+                for (p in contentResolver.persistedUriPermissions) releasePersisted(p.uri)
+            } catch (e: Exception) {
+                Log.w(TAG, "Oude bestandsrechten loslaten mislukt: ${e.javaClass.simpleName}")
+            }
+            persistedUri = null
+        }
+    }
+
+    private fun replyFileOp(proxy: JavaScriptReplyProxy, type: String, id: Int, status: String, name: String?) {
+        val obj = JSONObject().put("type", type).put("id", id).put("status", status)
+        if (name != null) obj.put("name", name)
+        try {
+            if (!isDestroyed) postJson(replyProxy ?: proxy, obj)
+        } catch (e: Exception) {
+            // Pagina weg: de web-app wacht niet meer op dit antwoord.
+        }
+    }
+
+    private fun onFileRename(msg: JSONObject, proxy: JavaScriptReplyProxy) {
+        val id = msg.optInt("id", -1)
+        if (id < 0) return
+        val cur = currentDoc
+        if (cur == null || msg.optInt("fileId", -1) != cur.id) {
+            replyFileOp(proxy, "rename-result", id, "stale", null); return
+        }
+        val name = validRenameName(msg.optString("name"))
+        if (name == null) { replyFileOp(proxy, "rename-result", id, "invalid-name", cur.name); return }
+        if (name == cur.name) { replyFileOp(proxy, "rename-result", id, "ok", cur.name); return }
+        io.execute {
+            var status = "error"
+            var newUri: Uri? = null
+            var newName = cur.name
+            try {
+                if (!queryCaps(cur.uri).canRename) {
+                    status = "not-allowed"
+                } else {
+                    val out = DocumentsContract.renameDocument(contentResolver, cur.uri, name)
+                    if (out != null) {
+                        newUri = out
+                        newName = queryMeta(out).name
+                        status = "ok"
+                    }
+                }
+            } catch (e: FileNotFoundException) {
+                status = "missing"
+            } catch (e: SecurityException) {
+                status = "not-allowed"
+            } catch (e: Exception) {
+                Log.w(TAG, "Hernoemen mislukt: ${e.javaClass.simpleName}")
+                status = "error"
+            }
+            val renamed = newUri
+            if (renamed != null && persistedUri == cur.uri) {
+                // Oud recht is door de aanbieder ingetrokken; het nieuwe (tijdelijke) recht proberen vast te houden.
+                persistedUri = null
+                takePersisted(renamed)
+            }
+            mainHandler.post {
+                if (renamed != null) {
+                    val c = currentDoc
+                    if (c != null && c.id == cur.id) currentDoc = CurrentDoc(c.id, renamed, newName)
+                    if (pendingUri == cur.uri) pendingUri = renamed
+                }
+                replyFileOp(proxy, "rename-result", id, status, newName)
+            }
+        }
+    }
+
+    private fun onFileDelete(msg: JSONObject, proxy: JavaScriptReplyProxy) {
+        val id = msg.optInt("id", -1)
+        if (id < 0) return
+        val cur = currentDoc
+        if (cur == null || msg.optInt("fileId", -1) != cur.id) {
+            replyFileOp(proxy, "delete-result", id, "stale", null); return
+        }
+        io.execute {
+            val status = try {
+                if (!queryCaps(cur.uri).canDelete) "not-allowed"
+                else if (DocumentsContract.deleteDocument(contentResolver, cur.uri)) "ok"
+                else "error"
+            } catch (e: FileNotFoundException) {
+                "missing"
+            } catch (e: SecurityException) {
+                "not-allowed"
+            } catch (e: Exception) {
+                Log.w(TAG, "Verwijderen mislukt: ${e.javaClass.simpleName}")
+                "error"
+            }
+            if (status == "ok" || status == "missing") {
+                if (persistedUri == cur.uri) releasePersisted(cur.uri)
+            }
+            mainHandler.post {
+                if (status == "ok" || status == "missing") {
+                    val c = currentDoc
+                    if (c != null && c.id == cur.id) currentDoc = null
+                    if (pendingUri == cur.uri) pendingUri = null
+                }
+                replyFileOp(proxy, "delete-result", id, status, null)
+            }
         }
     }
 

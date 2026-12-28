@@ -1,4 +1,5 @@
 // fix-2
+// fix-13: removeAnnotations(key) – aantekeningen van één document wissen (na verwijderen van de PDF)
 // Module "annot-store": aantekeningen lokaal bewaren in IndexedDB, per document.
 // Sleutel = pdf.js-vingerafdruk(ken). Er wordt GEEN PDF-inhoud opgeslagen, alleen de aantekeningen.
 // Alles faalt "zacht": zonder IndexedDB (privémodus, quota) werkt tekenen gewoon door.
@@ -110,4 +111,10 @@ export async function countAll() {
 
 export async function clearAll() {
   await tx('readwrite', (s) => req2p(s.clear()));
+}
+
+/** fix-13: aantekeningen van één document wissen. */
+export async function removeAnnotations(key) {
+  if (!key) return;
+  await tx('readwrite', (s) => req2p(s.delete(key)));
 }

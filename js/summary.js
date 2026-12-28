@@ -1,4 +1,5 @@
 // fix-7
+// fix-13: localResult (naamvoorstel bij hernoemen)
 // fix-9: keuze per soort gevoelige gegevens in de AI-toestemming
 // fix-12: paneel met tabbladen "Samenvatting | Vraag ✦" (Vraag in qa.js); toestemmingsdialoog naar ai-consent.js.
 // fix-11: tekst via de gedeelde extractie (doc-text.js), samen met Zoeken; niet meer opnieuw lezen per paneel.
@@ -1147,5 +1148,6 @@ export function initSummary(deps) {
     get panelTab() { return ptab; },
     get isOpen() { return isOpen(); },
     get state() { return { tab, busy: { ...busy }, hasLocal: !!local, hasAi: !!ai }; },
+    get localResult() { return local && getDoc() ? local.result : null; }, // fix-13: naamvoorstel bij hernoemen
   };
 }

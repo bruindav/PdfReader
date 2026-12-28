@@ -8,6 +8,7 @@
 <!-- fix-10: vinkje "Afbeeldingen meesturen" (standaard aan) in de AI-toestemming; CSP ongewijzigd (img-src blob: data:) -->
 <!-- fix-12: Vraag het document: tabblad "Vraag ✦" naast Samenvatting, toestemming per vraag, geschiedenis; ⋮ → Vraag het document -->
 <!-- fix-11: Zoeken in de tekst (kopknop 🔍, zoekbalk, resultatenlijst, markering); ⋮-menu in groepen met Instellingen (tandwiel) apart onderaan -->
+<!-- fix-13: ⋮ → Hernoemen / Kopie opslaan met nieuwe naam / Verwijderen (alleen in de Android-app), dialogen dlg-hernoemen en dlg-verwijderen -->
 <!-- fix-7: Samenvatting (kopknop, paneel, toestemmingsdialoog, AI-instellingen); CSP connect-src + api.mistral.ai en api.anthropic.com -->
 <html lang="nl">
 <head>
@@ -57,6 +58,8 @@
     <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 6V4h12v2M10 4v15M7.5 19h5"/><path d="M19 10v10M17.5 10h3M17.5 20h3"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
     <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+    <!-- fix-13: i-hernoem -->
+    <symbol id="i-hernoem" viewBox="0 0 24 24"><path d="M3 7h9M3 12h6M3 17h5"/><path d="m17.5 7.5 3 3L13 18l-3.5.5.5-3.5z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
     <!-- fix-5 -->
     <symbol id="i-meer" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="18.5" r="1.3"/></symbol>
@@ -170,6 +173,12 @@
         <button type="button" role="menuitem" id="menu-samenvatting" class="menu-recent" disabled><svg class="icon" aria-hidden="true"><use href="#i-samenvatting"/></svg>Samenvatting</button>
         <!-- fix-12 -->
         <button type="button" role="menuitem" id="menu-vraag" class="menu-recent" disabled><svg class="icon" aria-hidden="true"><use href="#i-vraag"/></svg>Vraag het document</button>
+        <!-- fix-13: alleen in de Android-app; Verwijderen onderaan de groep, met lichte scheiding -->
+        <div id="menu-bestand-scheiding" class="menu-scheiding menu-scheiding-licht" role="separator" hidden></div>
+        <button type="button" role="menuitem" id="menu-hernoemen" class="menu-recent" hidden disabled aria-describedby="menu-bestand-uitleg"><svg class="icon" aria-hidden="true"><use href="#i-hernoem"/></svg>Hernoemen</button>
+        <button type="button" role="menuitem" id="menu-kopie-naam" class="menu-recent" hidden><svg class="icon" aria-hidden="true"><use href="#i-save"/></svg>Kopie opslaan met nieuwe naam</button>
+        <button type="button" role="menuitem" id="menu-verwijderen" class="menu-recent menu-gevaar" hidden disabled aria-describedby="menu-bestand-uitleg"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Verwijderen</button>
+        <p id="menu-bestand-uitleg" class="menu-uitleg" hidden></p>
       </div>
       <div class="menu-scheiding" role="separator"></div>
       <div class="menu-groep" role="group" aria-label="Informatie">
@@ -606,6 +615,47 @@
       <p id="qa-bewaren-uitleg" class="hulp">Alleen op dit toestel: je vraag, het antwoord en de paginanummers. Nooit de tekst van het document of je sleutel.</p>
       <p class="ai-wis-rij"><button type="button" id="ai-samenvattingen-wis" class="link">Bewaarde samenvattingen wissen</button></p>
       <p class="ai-wis-rij"><button type="button" id="ai-vragen-wis" class="link">Bewaarde vragen wissen</button></p>
+    </form>
+  </dialog>
+  <!-- fix-13: hernoemen (alleen Android-app) -->
+  <dialog id="dlg-hernoemen" class="dialoog sheet" aria-labelledby="dlg-hern-titel">
+    <form method="dialog" id="form-hernoemen" novalidate>
+      <div class="dialoog-kop">
+        <h2 id="dlg-hern-titel">PDF hernoemen</h2>
+        <button type="button" class="knop-icoon" data-sluit aria-label="Sluiten"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <label for="hern-invoer">Nieuwe naam</label>
+      <div class="naamveld">
+        <input id="hern-invoer" type="text" autocomplete="off" spellcheck="false" maxlength="196" enterkeyhint="done" aria-describedby="hern-fout hern-hulp">
+        <span class="suffix" aria-hidden="true">.pdf</span>
+      </div>
+      <p id="hern-fout" class="veldfout" aria-live="polite"></p>
+      <div id="hern-suggestie-rij" class="hern-suggestie-rij" hidden>
+        <p id="hern-suggestie-label" class="hulp">Voorstel uit de samenvatting:</p>
+        <button type="button" id="hern-suggestie" class="qa-chip hern-suggestie" aria-describedby="hern-suggestie-label"></button>
+      </div>
+      <p id="hern-hulp" class="hulp">Het bestand krijgt deze naam op je telefoon.</p>
+      <div class="knoppen">
+        <button type="button" class="knop" data-sluit>Annuleren</button>
+        <button type="submit" id="hern-ok" class="knop knop-primair">Hernoemen</button>
+      </div>
+    </form>
+  </dialog>
+  <!-- fix-13: verwijderen (alleen Android-app) -->
+  <dialog id="dlg-verwijderen" class="dialoog" role="alertdialog" aria-labelledby="dlg-verw-titel" aria-describedby="verw-naam verw-tekst">
+    <form method="dialog" id="form-verwijderen" novalidate>
+      <h2 id="dlg-verw-titel">PDF verwijderen?</h2>
+      <p id="verw-naam" class="verw-naam"></p>
+      <p id="verw-tekst">Het bestand wordt van je telefoon verwijderd. Dit kan niet ongedaan worden.</p>
+      <div id="verw-tip" class="verw-tip" hidden>
+        <p id="verw-tip-tekst" class="hulp"></p>
+        <button type="button" id="verw-eerst-opslaan" class="link">Eerst opslaan met aantekeningen</button>
+      </div>
+      <label class="keuze-optie verw-wis-rij" for="verw-wis-data"><input type="checkbox" id="verw-wis-data" checked> Ook aantekeningen, samenvatting en vragen in PdfReader wissen</label>
+      <div class="knoppen">
+        <button type="button" id="verw-annuleren" class="knop" data-sluit>Annuleren</button>
+        <button type="submit" id="verw-ok" class="knop knop-gevaar" value="ok">Verwijderen</button>
+      </div>
     </form>
   </dialog>
   <!-- fix-2: bevestigen -->

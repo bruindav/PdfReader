@@ -1,5 +1,6 @@
 // fix-1
 // fix-5: zoom vanaf 25% geldig (zie viewer.js).
+// fix-13: removeDocState(fp)
 // Voorkeuren in localStorage. Alleen fingerprint, pagina en zoom; nooit inhoud of paden.
 // Alle toegang in try/catch (bijv. privémodus of uitgeschakelde opslag).
 
@@ -63,6 +64,15 @@ export function setDocState(fp, page, zoom) {
     keys.sort((a, b) => (docs[a].t || 0) - (docs[b].t || 0));
     for (const k of keys.slice(0, keys.length - MAX_DOCS)) delete docs[k];
   }
+  write(KEY_DOCS, docs);
+}
+
+/** fix-13: leesplek (pagina/zoom) van één document vergeten. */
+export function removeDocState(fp) {
+  if (typeof fp !== 'string' || !fp) return;
+  const docs = getDocs();
+  if (!(fp in docs)) return;
+  delete docs[fp];
   write(KEY_DOCS, docs);
 }
 

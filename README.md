@@ -8,6 +8,7 @@
 <!-- fix-10 -->
 <!-- fix-11 -->
 <!-- fix-12 -->
+<!-- fix-13 -->
 # PdfReader
 
 Een rustige, reclamevrije PDF-lezer die in de browser draait: **https://bruindav.github.io/PdfReader/**
@@ -24,6 +25,7 @@ Een rustige, reclamevrije PDF-lezer die in de browser draait: **https://bruindav
 - **Samenvatting** (fix-7): knop bovenin (of ⋮ → *Samenvatting*, sneltoets S). Tabblad *Op je toestel*: zonder AI en zonder netwerk – documenttype, kerngegevens (datums, bedragen, IBAN gemaskeerd, kenmerken), kopjes en belangrijkste zinnen, elk met paginasprong; bewaard per document. Tabblad *AI* (optioneel): **Mistral** (standaard, gratis plan "Free") of **Claude** (Anthropic, betaald), met eigen API-sleutel (⋮ → *Instellingen*) en toestemming per document. Vanaf fix-10 leest de AI ook **afbeeldingen** (grafieken, foto's, tabellen als plaatje, scans): vinkje *Afbeeldingen meesturen* in de toestemming (standaard aan); scans zonder tekst krijgen zo toch een AI-samenvatting.
 - **Zoeken in de tekst** (fix-11): vergrootglas bovenin, ⋮ → *Zoeken in de tekst*, Ctrl/Cmd+F of `/`. Lokaal en offline: accent- en hoofdletterongevoelig, spatie/streepje-neutraal ("eigen risico" = "eigenrisico" = "eigen-risico"), afgebroken woorden, optioneel woordvormen (meervoud/verkleinwoord) en binnen samenstellingen, zinsdeel tussen aanhalingstekens, meerdere woorden binnen 30 woorden. Teller, vorige/volgende (Enter/Shift+Enter, F3), resultatenlijst per pagina met kopje en context, markering in de tekstlaag (huidige treffer oranje met ▸). Het ⋮-menu staat in groepen; *Instellingen* (tandwiel, voorheen *AI-instellingen*) staat apart onderaan.
 - **Vraag het document** (fix-12): tabblad *Vraag ✦* naast *Samenvatting* (kopknop *Samenvatting en vragen*, ⋮ → *Vraag het document*, sneltoets Q, of *Stel je vraag aan AI ✦* bij geen zoektreffers). Lokale selectie (klein document < 60.000 tekens helemaal, anders max. ~40.000 tekens / 15 pagina's via BM25 + synoniemen + begripsomschrijvingen), toestemming per vraag met paginalijst, kosten, maskeren (ook de vraag) en max. 4 afbeeldingen; antwoord als JSON met status, bronnen (pagina + letterlijk citaat), lokaal gecontroleerd; *Ruimer zoeken*, *Zoek zelf*, vervolgvragen (2 beurten context), geschiedenis per document (lokaal, wisbaar).
+- **Hernoemen en verwijderen** (fix-13, alleen in de Android-app): ⋮ → *Hernoemen* of *Verwijderen* voor het geopende document (geen mappenoverzicht). Hernoemen stelt een naam voor uit de lokale samenvatting (bijv. "2025-12 Polderbank Jaaroverzicht": maand + afzender + soort document). Werkt voor PDF's die je via *PDF openen* in PdfReader of vanuit *Mijn bestanden* opent; niet voor PDF's van bank-apps e.d. (dan uitgeschakeld met uitleg, en *Kopie opslaan met nieuwe naam*). Verwijderen vraagt bevestiging en wist standaard ook de aantekeningen, samenvatting en vragen in PdfReader en haalt het document uit *Recent geopend*. **Nieuwe APK nodig.**
 - Aantekeningen worden automatisch op je toestel bewaard (per document, in IndexedDB; geen PDF-inhoud) en komen terug als je dezelfde PDF opnieuw opent.
 - Opslaan **met aantekeningen** (echte PDF-annotaties, zichtbaar in elke PDF-app, optioneel vastgezet in de pagina) of het **origineel** (byte-voor-byte ongewijzigd). Werkt ook bij beveiligde PDF's zoals bankafschriften.
 
@@ -164,6 +166,13 @@ Na het maken wordt het resultaat altijd met pdf.js opnieuw geopend ter controle;
 - Scans: alleen met een vision-model, gebruiker kiest max. 8 pagina's (afbeeldingen).
 - Bekende beperking: bij Claude wordt geen temperatuur of JSON-modus meegegeven (alleen de prompt); de app parset robuust met terugval.
 - CSP en Android-code ongewijzigd.
+
+### Hernoemen en verwijderen (fix-13)
+- Alleen in de Android-app (APK fix-13, `hello.fileOps`). In de browser/PWA zijn de menu-items verborgen: daar is er geen betrouwbare manier om het originele bestand te hernoemen of te verwijderen.
+- `MainActivity.kt` onthoudt de bron-URI van het laatst doorgegeven document (`currentDoc`, met het `fileId` uit `file-begin`) en meldt in `file-begin` `canRename`/`canDelete`/`reason` (`ok`, `other-app`, `read-only`, `unknown`): alleen een document-URI (`DocumentsContract.isDocumentUri`) met schrijfrecht (`checkCallingOrSelfUriPermission`) en `FLAG_SUPPORTS_RENAME`/`FLAG_SUPPORTS_DELETE`. Bij de eigen bestandskiezer vraagt de app blijvend lees- en schrijfrecht (`takePersistableUriPermission`), alleen voor het huidige document; oude rechten worden losgelaten (ook bij een koude start).
+- Brug: `{type:'file-rename', id, fileId, name}` → `{type:'rename-result', id, status, name}` (`DocumentsContract.renameDocument`, nieuwe URI wordt onthouden, ook als het bestand nog op 'ready' wacht); `{type:'file-delete', id, fileId}` → `{type:'delete-result', id, status}` (`DocumentsContract.deleteDocument`). De web-app noemt nooit een URI; is `fileId` niet het huidige document, dan `stale`. De app controleert de naam opnieuw (geen `/` of `\ : * ? " < > |`, geen besturingstekens, ≤ 200 tekens, eindigt op `.pdf`).
+- Web: `js/bestand-acties.js` (menu, dialogen), `js/bestand-naam.js` (puur: `cleanBase`, `suggestName`). Een kopie uit *Recent geopend* kan niet hernoemd/verwijderd worden (er is geen bron-URI). Na hernoemen: kopbalk, *Recent geopend* (zelfde sleutel) en toast "Hernoemd naar …". Na verwijderen: document dicht, startscherm, uit *Recent geopend*, toast "Verwijderd".
+- Bekende beperking: PDF's die via `content://media/…` (MediaStore) of de FileProvider van een andere app binnenkomen, zijn geen document-URI's; daarvoor blijft hernoemen/verwijderen uitgeschakeld.
 
 ### Schermindeling op telefoons (fix-5)
 
