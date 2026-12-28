@@ -10,12 +10,14 @@
 // fix-11: Zoeken in de tekst (search.js) met gedeelde tekstextractie (doc-text.js) en zoekindex (search-index.js);
 //         ⋮-menu: Instellingen apart onderaan.
 // fix-12: Vraag het document (qa.js) in het samenvattingspaneel; ⋮ → Vraag het document; wissen wist ook vragen.
+// fix-13: Android-app: het huidige document hernoemen of verwijderen (bestand-acties.js); onFile krijgt de herkomst
+//         (fileId + canRename/canDelete) mee; closeDocument() terug naar het startscherm.
 // PdfReader – hoofdmodule: koppelt UI, loader, viewer, aantekeningen, opslaan en service worker.
 import { bus } from './eventbus.js';
 import { loadPdf, LoadError } from './loader.js';
 import { Viewer, ZOOM_MIN, ZOOM_MAX } from './viewer.js';
 import { savePdf, sharePdf, saveRoute, canShareFile, sanitizeBaseName, defaultBaseName } from './save.js';
-import { getZoomPref, setZoomPref, getDocState, setDocState, clearHistory } from './storage.js';
+import { getZoomPref, setZoomPref, getDocState, setDocState, clearHistory, removeDocState } from './storage.js'; // fix-13: removeDocState
 import { announce, toast, openDialog, anyDialogOpen, wireDialogCloseButtons, setDisabled } from './ui.js';
 import { initInstall, isIOS, maybeShowIosHelpOnce } from './install.js';
 import { Annotations } from './annotations.js';
@@ -28,6 +30,9 @@ import { SearchIndexClient } from './search-index.js'; // fix-11
 import { initSearch } from './search.js'; // fix-11
 import { initQa } from './qa.js'; // fix-12
 import { getSettings, getKey } from './ai-key.js'; // fix-12
+import { initBestandActies } from './bestand-acties.js'; // fix-13
+import { getSummary, removeSummary } from './summary-store.js'; // fix-13
+import { clearDoc as clearQaDoc } from './qa-store.js'; // fix-13
 
 const $ = (id) => document.getElementById(id);
 
@@ -90,6 +95,7 @@ let suppressPref = false;
 let summary = null; // fix-7
 let search = null; // fix-11
 let qa = null; // fix-12
+let bestand = null; // fix-13
 const docText = new DocText(); // fix-11: één tekstextractie per document (Samenvatting + Zoeken)
 const searchIndex = new SearchIndexClient(docText); // fix-11
 
@@ -114,6 +120,7 @@ function updateToolbar() {
   for (const t of els.tellers) setDisabled(t, !open);
   if (summary) summary.updateButton(); // fix-7
   if (search) search.updateButton(); // fix-11
+  if (bestand) bestand.update(); // fix-13
 
   if (open) {
     const pct = Math.round(viewer.scale * 100);
@@ -150,7 +157,7 @@ function pickFile() {
 /**
  * Opent een bestand (Blob/File). Vervangt het huidige document pas als het nieuwe goed laadt.
  */
-async function openBlob(blob, name) {
+async function openBlob(blob, name, { native = null } = {}) { // fix-13: native = herkomst in de Android-app
   const seq = ++loadSeq;
   const hadDoc = !!doc;
   const prevState = hadDoc ? 'lezen' : (els.fout.hidden ? 'start' : 'fout');
@@ -212,7 +219,8 @@ async function openBlob(blob, name) {
   const zoom = (saved && saved.zoom) || getZoomPref() || (isMobileLayout() ? 'width' : 'auto');
 
   // Wachtwoord alleen in het geheugen (nodig om de opgeslagen PDF met aantekeningen te controleren).
-  doc = { blob, name: fileName, fp, password: lastPassword, locked: lastPassword != null };
+  // fix-13: key (zelfde als aantekeningen/recent) en native (alleen als het bestand net via de app binnenkwam).
+  doc = { blob, name: fileName, fp, password: lastPassword, locked: lastPassword != null, key: docKey(pdf), native };
   setTitle(fileName || 'Naamloos document');
   showState('lezen');
   suppressPref = true;
@@ -246,6 +254,39 @@ function rememberCurrent() {
     key: docKey(viewer.pdf), name: doc.name || 'Naamloos document', blob: doc.blob,
     pdf: viewer.pdf, pages: viewer.pageCount, locked: doc.locked,
   }).catch(() => {});
+}
+
+// ---------- fix-13: sluiten, hernoemen, verwijderen ----------
+
+/** Sluit het huidige document en gaat terug naar het startscherm (na verwijderen). */
+function closeDocument() {
+  loadSeq++;
+  clearTimeout(persistTimer);
+  annotations.onDocumentClosed();
+  docText.reset(); searchIndex.reset();
+  viewer.close();
+  doc = null;
+  setTitle('');
+  showState('start');
+  bus.emit('document-closed', {});
+}
+
+/** Na hernoemen: kopbalk, Recent geopend (zelfde sleutel) en het document zelf krijgen de nieuwe naam. */
+async function setDocName(name) {
+  if (!doc) return;
+  doc.name = name;
+  setTitle(name);
+  await recent.rename(doc.key, name).catch(() => {});
+}
+
+/** Na verwijderen: uit Recent geopend, en (als gekozen) aantekeningen, samenvatting, vragen en leesplek wissen. */
+async function forgetDocData(d, { wis }) {
+  const tasks = [recent.forget(d.key)];
+  if (wis && d.key) {
+    tasks.push(annotations.forget(d.key), removeSummary(d.key), clearQaDoc(d.key));
+    if (d.fp) removeDocState(d.fp);
+  }
+  await Promise.all(tasks.map((t) => Promise.resolve(t).catch(() => {})));
 }
 
 function showError(code, keepDoc) {
@@ -633,6 +674,18 @@ $('btn-delen').addEventListener('click', async () => {
   }
 });
 
+/** fix-13: opslaan-dialoog met een voorgestelde naam ("Kopie opslaan met nieuwe naam"). */
+function openSaveWithName(base) {
+  if (!doc) return null;
+  openSave(); // het synchrone deel vult de naam en opent de dialoog
+  if (base) { $('naam-invoer').value = base; saveState.nameTouched = true; }
+  return (s) => {
+    if (!$('dlg-opslaan').open || saveState.nameTouched || !s) return;
+    $('naam-invoer').value = s;
+    saveState.nameTouched = true;
+  };
+}
+
 // ---------- Help ----------
 
 function openHelp() {
@@ -705,6 +758,22 @@ qa = initQa({
   index: searchIndex, docText, summary, search, toast, announce, openDialog, confirm: confirmDialog,
 });
 $('menu-vraag').addEventListener('click', () => { info.closeMenu(); summary.open({ panel: 'vraag' }); });
+
+// ---------- fix-13: hernoemen en verwijderen (Android-app) ----------
+
+bestand = initBestandActies({
+  getDoc: () => (doc && viewer.isOpen ? doc : null),
+  getPdf: () => (doc && viewer.isOpen ? viewer.pdf : null),
+  getStoredLocal: async (key) => {
+    const r = await getSummary(key).catch(() => null);
+    return r && r.local ? r.local.result : null;
+  },
+  setDocName, closeDocument, forgetDocData, openSaveWithName,
+  openSave: () => openSave(),
+  summary, annotations, toast, announce, openDialog,
+  closeMenu: () => info.closeMenu(true),
+});
+$('btn-meer').addEventListener('click', () => bestand.update());
 $('menu-samenvatting').addEventListener('click', () => { info.closeMenu(); summary.open({ panel: 'samenvatting' }); });
 
 // ---------- Knoppen openen ----------
@@ -873,9 +942,9 @@ function initAndroid() {
   if (!isAndroidApp()) return;
   document.documentElement.classList.add('android-app');
   initAndroidBridge({
-    onFile: (file) => {
+    onFile: (file, native) => {
       if (anyDialogOpen()) for (const d of document.querySelectorAll('dialog[open]')) d.close();
-      openBlob(file, file.name);
+      openBlob(file, file.name, { native }); // fix-13
     },
     onError: (code) => showError(code, !!doc),
     // Resultaat van een opslag die vóór een herstart van de app begon.
@@ -902,4 +971,4 @@ takeSharedFile().then((shared) => {
 });
 
 // Voor tests en latere modules (bijv. annotaties).
-window.pdfReader = Object.freeze({ viewer, bus, annotations, recent, summary, search, qa, ZOOM_MIN, ZOOM_MAX }); // fix-11: search, fix-12: qa
+window.pdfReader = Object.freeze({ viewer, bus, annotations, recent, summary, search, qa, bestand, ZOOM_MIN, ZOOM_MAX }); // fix-11: search, fix-12: qa, fix-13: bestand

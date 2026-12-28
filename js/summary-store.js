@@ -1,4 +1,5 @@
 // fix-7
+// fix-13: removeSummary(key) – samenvatting van één document wissen (na verwijderen van de PDF)
 // fix-10: AI-samenvatting bewaart ook hoeveel afbeeldingen zijn meegestuurd (images; nooit de afbeeldingen zelf)
 // Module "summary-store": bewaarde samenvattingen per document in IndexedDB (eigen database "pdfreader-summary").
 // Sleutel = dezelfde docKey als aantekeningen/recent (fp0|fp1). Record:
@@ -108,4 +109,10 @@ export async function clearSummaries() {
       } catch { resolve(); }
     });
   }
+}
+
+/** fix-13: samenvatting van één document wissen. */
+export async function removeSummary(key) {
+  if (!key) return;
+  try { await tx('readwrite', (s) => req2p(s.delete(key))); } catch { /* */ }
 }

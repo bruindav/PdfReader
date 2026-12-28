@@ -13,11 +13,12 @@
 // fix-11: VERSION fix-11; zoeken (search.js, search-core.js, search-index.js, search-worker.js, doc-text.js,
 //         synoniemen.js) in de precache. Zoektekst en index alleen in het geheugen, nooit in een cache.
 // fix-8: VERSION fix-8 (help: sectie Android-app).
+// fix-13: VERSION fix-13; js/bestand-acties.js en js/bestand-naam.js (hernoemen/verwijderen in de Android-app) in de precache.
 // fix-7: samenvatting-modules (incl. worker) in de precache. AI-verzoeken (api.mistral.ai, api.anthropic.com) zijn
 //        extern en worden door deze service worker NOOIT afgehandeld of gecachet (zie fetch-handler).
 // PdfReader service worker: offline app-shell + ontvangst van gedeelde PDF's (share_target).
 // Verhoog VERSION bij elke release, zodat gebruikers de melding "Nieuwe versie beschikbaar" krijgen.
-const VERSION = 'fix-12';
+const VERSION = 'fix-13';
 const SHELL_CACHE = `pdfreader-shell-${VERSION}`;
 const RUNTIME_CACHE = `pdfreader-runtime-${VERSION}`;
 const SHARE_CACHE = 'pdfreader-share';
@@ -73,6 +74,9 @@ const SHELL = [
   'js/qa.js',
   'js/qa-store.js',
   'js/ai-consent.js',
+  // fix-13
+  'js/bestand-acties.js',
+  'js/bestand-naam.js',
   `${PDFJS}LICENSE`,
   'vendor/pdf-lib/LICENSE-pdf-lib.md',
   'vendor/fonts/OFL.txt',

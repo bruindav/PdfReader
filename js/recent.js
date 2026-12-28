@@ -1,4 +1,5 @@
 // fix-6
+// fix-13: rename(key, name) en forget(key) na hernoemen/verwijderen in de Android-app
 // "Recent geopend": de laatste 6 PDF's snel weer openen, zonder door mappen te zoeken.
 // - Startscherm: sectie met de lijst. Met een open document: ⋮-menu → "Recent geopend" (dialoog).
 // - Bewaart een kopie van de originele bytes (zie recent-store.js), een miniatuur van pagina 1
@@ -270,6 +271,22 @@ export function initRecent(deps) {
     }).then(render, render);
   }
 
+  /** fix-13: naam van een document bijwerken (na hernoemen; zelfde sleutel/fingerprint, volgorde blijft). */
+  function rename(key, name) {
+    if (!key || !name) return Promise.resolve();
+    return serial(async () => {
+      const r = await getRecent(key);
+      if (!r) return;
+      await putRecent({ ...r, name }, null);
+    }).then(render, render);
+  }
+
+  /** fix-13: document uit de lijst halen (na verwijderen van de PDF), inclusief de kopie. */
+  function forget(key) {
+    if (!key) return Promise.resolve();
+    return serial(() => removeRecent(key)).catch(() => {}).then(render);
+  }
+
   /** Wist de lijst (privacypagina / "Geschiedenis wissen"). */
   async function clear() {
     await serial(() => clearRecent()).catch(() => {});
@@ -278,5 +295,5 @@ export function initRecent(deps) {
 
   window.addEventListener('pagehide', revokeAll);
   render();
-  return { remember, show, clear, render };
+  return { remember, show, clear, render, rename, forget }; // fix-13: rename, forget
 }

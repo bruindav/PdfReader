@@ -1,4 +1,5 @@
 // fix-2
+// fix-13: forget(key) – aantekeningen van een verwijderde PDF vergeten
 // Module "annotations": tekenmodus, gereedschappen, selecteren, tekst, ongedaan maken en lokaal bewaren.
 //
 // Per pagina vult deze module de bestaande .annotatielaag (z-index 4) met een SVG waarvan de
@@ -7,7 +8,7 @@
 // Alle tekst van de gebruiker gaat via textContent / SVG-tekstknopen (nooit innerHTML).
 import { bus } from './eventbus.js';
 import { announce, toast, setDisabled, anyDialogOpen } from './ui.js';
-import { loadAnnotations, saveAnnotations, markExported, countAll, clearAll } from './annot-store.js';
+import { loadAnnotations, saveAnnotations, markExported, countAll, clearAll, removeAnnotations } from './annot-store.js'; // fix-13: removeAnnotations
 import {
   PALETTE, WIDTHS, SIZES, DEFAULT_COLOR, DEFAULT_WIDTH, DEFAULT_SIZE, TYPE_NAMES, MIN_LINE, MIN_SHAPE, MAX_TEXT,
   normHex, colorName, strokeStyle, textLayout, bbox, distance, translate, clampDelta, clampPt, resize, snap45,
@@ -226,6 +227,23 @@ export class Annotations {
     } else if (hadItems) {
       toast('Aantekeningen blijven bewaard bij het vorige document.', { duration: 4000 });
     }
+  }
+
+  /**
+   * fix-13: aantekeningen van een document vergeten (de PDF is verwijderd). Een nog wachtende opslag wordt
+   * geannuleerd, zodat ze bij het sluiten niet opnieuw worden bewaard.
+   */
+  async forget(key) {
+    if (!key) return;
+    if (this.key === key) {
+      if (this.active) this.exit();
+      clearTimeout(this.saveTimer);
+      this.saveTimer = 0;
+      for (const id of [...this.items.keys()]) this.#setItem(id, null);
+      this.history.clear();
+      this.#updateBar();
+    }
+    try { await removeAnnotations(key); } catch { /* */ }
   }
 
   onDocumentClosed() {

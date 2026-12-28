@@ -3,6 +3,8 @@
 //        duidelijke foutcodes (AndroidSaveError) en resultaten die na een herstart van de app binnenkomen.
 // fix-7: native HTTPS-route voor de AI-samenvatting (alleen POST naar exact twee adressen, zie ai-client.js) en
 //        tekst delen (samenvatting) via het Android-deelmenu.
+// fix-13: hernoemen en verwijderen van het HUIDIGE document (alleen het document dat de app als laatste
+//         doorgaf; de web-app noemt alleen het fileId, nooit een adres).
 // Module "android-bridge": koppeling met de Android-app (WebView-schil, map android/).
 // Alleen actief als de Android-app het object `PdfReaderAndroid` heeft geïnjecteerd. De app doet dat
 // via WebViewCompat.addWebMessageListener, uitsluitend voor de origin https://bruindav.github.io.
@@ -17,14 +19,20 @@
 //               {type:'http-request', id, url, headers:{…}, body, timeoutMs}   (fix-7; app controleert url/headers)
 //               {type:'http-abort', id}
 //               {type:'share-text', title, text}                               (fix-7)
-//   app → web:  {type:'hello', v:1, binary:boolean, http?:boolean}   (http: fix-7)
-//               {type:'file-begin', id, name, size}
+//               {type:'file-rename', id, fileId, name}                         (fix-13; name eindigt op .pdf)
+//               {type:'file-delete', id, fileId}                               (fix-13)
+//   app → web:  {type:'hello', v:1, binary:boolean, http?:boolean, fileOps?:boolean}   (http: fix-7, fileOps: fix-13)
+//               {type:'file-begin', id, name, size, canRename?, canDelete?, reason?}   (fix-13: reason
+//                     'ok'|'other-app'|'read-only'|'unknown')
 //               ArrayBuffer | {type:'file-chunk', id, b64}   (herhaald)
 //               {type:'file-end', id} | {type:'file-error', id?, code}
 //               {type:'save-result', id, name, status:'saved'|'shared'|'cancelled'|'error'|'too-big'|'empty'|
 //                                                     'incomplete'|'not-pdf'|'write-failed'|'lost'}
 //               {type:'http-response', id, status, body, retryAfter}            (fix-7)
 //               {type:'http-error', id, code:'offline'|'timeout'|'refused'|'too-big'|'error'}
+//               {type:'rename-result', id, status, name?}   (fix-13; status 'ok'|'invalid-name'|'not-allowed'|
+//                                                           'missing'|'stale'|'error'; name = naam ná hernoemen)
+//               {type:'delete-result', id, status}          (fix-13; status 'ok'|'not-allowed'|'missing'|'stale'|'error')
 
 const BRIDGE_NAME = 'PdfReaderAndroid';
 const CHUNK = 512 * 1024; // bytes per bericht
@@ -57,6 +65,12 @@ const pendingHttp = new Map(); // fix-7: id -> {resolve, reject}
 let nextHttpId = 1;
 let httpSupported = false; // fix-7: de app meldt dit in 'hello'
 let saveChain = Promise.resolve();
+let fileOpsSupported = false; // fix-13: de app meldt dit in 'hello'
+const pendingOps = new Map(); // fix-13: id -> {resolve, timer}
+let nextOpId = 1;
+const OP_TIMEOUT = 30000;
+const OP_STATUS = new Set(['ok', 'invalid-name', 'not-allowed', 'missing', 'stale', 'error']);
+const REASONS = new Set(['ok', 'other-app', 'read-only', 'unknown']);
 
 const send = (obj) => bridge().postMessage(JSON.stringify(obj));
 
@@ -107,9 +121,18 @@ function onMessage(event) {
     case 'hello':
       binary = msg.binary === true;
       httpSupported = msg.http === true; // fix-7: alleen APK's vanaf fix-7
+      fileOpsSupported = msg.fileOps === true; // fix-13: alleen APK's vanaf fix-13
       break;
     case 'file-begin':
-      incoming = { id: msg.id, name: String(msg.name || ''), size: Number(msg.size) || 0, parts: [], received: 0 };
+      incoming = {
+        id: msg.id, name: String(msg.name || ''), size: Number(msg.size) || 0, parts: [], received: 0,
+        // fix-13: wat met dit bestand mag (alleen als de app het meldt)
+        caps: {
+          canRename: msg.canRename === true,
+          canDelete: msg.canDelete === true,
+          reason: REASONS.has(msg.reason) ? msg.reason : 'unknown',
+        },
+      };
       break;
     case 'file-chunk':
       if (incoming && msg.id === incoming.id && typeof msg.b64 === 'string') {
@@ -118,10 +141,11 @@ function onMessage(event) {
       break;
     case 'file-end': {
       if (!incoming || msg.id !== incoming.id) break;
-      const { name, parts } = incoming;
+      const { name, parts, id, caps } = incoming;
       incoming = null;
       const file = new File(parts, name || 'document.pdf', { type: 'application/pdf' });
-      if (handlers.onFile) handlers.onFile(file);
+      // fix-13: tweede argument = herkomst in de app (fileId + mogelijkheden), voor hernoemen/verwijderen.
+      if (handlers.onFile) handlers.onFile(file, Number.isInteger(id) ? { fileId: id, ...caps } : null);
       break;
     }
     case 'file-error':
@@ -159,6 +183,18 @@ function onMessage(event) {
       err.name = 'AndroidHttpError';
       err.code = ['offline', 'timeout', 'refused', 'too-big'].includes(msg.code) ? msg.code : 'error';
       p.reject(err);
+      break;
+    }
+    case 'rename-result': // fix-13
+    case 'delete-result': {
+      const p = pendingOps.get(msg.id);
+      if (!p) break; // antwoord op een verzoek van vóór het herladen
+      pendingOps.delete(msg.id);
+      clearTimeout(p.timer);
+      p.resolve({
+        status: OP_STATUS.has(msg.status) ? msg.status : 'error',
+        name: typeof msg.name === 'string' ? msg.name.slice(0, 255) : '',
+      });
       break;
     }
     default:
@@ -268,4 +304,42 @@ export function androidShareText(title, text) {
   if (!bridge() || !httpSupported) return false; // oudere app kent 'share-text' niet
   send({ type: 'share-text', title: String(title || '').slice(0, 200), text: String(text || '').slice(0, 100000) });
   return true;
+}
+
+// ---------------------------------------------------------------- fix-13
+
+/** True als de Android-app hernoemen/verwijderen kent (app-versie ≥ fix-13). */
+export const canAndroidFileOps = () => !!bridge() && started && fileOpsSupported;
+
+function fileOp(obj) {
+  if (!canAndroidFileOps()) return Promise.resolve({ status: 'error', name: '' });
+  const id = nextOpId++;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      if (!pendingOps.delete(id)) return;
+      resolve({ status: 'timeout', name: '' });
+    }, OP_TIMEOUT);
+    pendingOps.set(id, { resolve, timer });
+    try {
+      send({ ...obj, id });
+    } catch {
+      pendingOps.delete(id);
+      clearTimeout(timer);
+      resolve({ status: 'error', name: '' });
+    }
+  });
+}
+
+/**
+ * Hernoemt het huidige document in de app. fileId = het id uit file-begin; name = nieuwe naam inclusief .pdf.
+ * @returns {Promise<{status:string, name:string}>}  status 'ok' | 'invalid-name' | 'not-allowed' | 'missing' |
+ *          'stale' | 'error' | 'timeout'; name = de naam die het bestand nu heeft
+ */
+export function androidRename(fileId, name) {
+  return fileOp({ type: 'file-rename', fileId, name: String(name || '').slice(0, 200) });
+}
+
+/** Verwijdert het huidige document. @returns {Promise<{status:string}>} */
+export function androidDelete(fileId) {
+  return fileOp({ type: 'file-delete', fileId });
 }
